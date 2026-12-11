@@ -810,6 +810,17 @@ body[data-view="edit"] #dealHead,body[data-view="agreement"] #dealHead,body[data
   <div class="card-s"><h3>Account</h3>
     <div class="acct-row"><img id="whoBig" alt="Your profile picture"><div><p id="whoFull">Signed in</p><p class="hint" style="margin:2px 0 0">Your photo comes from <b>Gravatar</b>, using this email. To change it, sign in at gravatar.com with the same email and upload a photo. Until then you get your own character.</p></div></div>
     <div class="rowx" style="margin-top:16px"><button class="btn" id="logout2" type="button">Log out</button></div></div>
+  <div class="card-s" id="pwCard"><h3>Change password</h3><p>Changes the password for the account you're logged in with. Each team member changes their own here.</p>
+    <form id="pwForm" autocomplete="on" novalidate>
+      <input type="email" autocomplete="username" id="pwUser" hidden>
+      <div class="grid2">
+        <label class="f full"><span>Current password</span><input type="password" id="pwOld" autocomplete="current-password" required></label>
+        <label class="f"><span>New password</span><input type="password" id="pwNew" autocomplete="new-password" minlength="8" required></label>
+        <label class="f"><span>New password again</span><input type="password" id="pwNew2" autocomplete="new-password" minlength="8" required></label>
+      </div>
+      <p class="hint" id="pwHint">At least 8 characters. Use letters and numbers, and don't reuse an old password.</p>
+      <div class="rowx" style="margin-top:12px;gap:10px;align-items:center"><button class="btn primary" id="pwBtn" type="submit">Change password</button><label style="display:flex;gap:7px;align-items:center;font-size:13px;color:var(--muted)"><input type="checkbox" id="pwShow" style="accent-color:var(--blue)">Show passwords</label></div>
+    </form></div>
   <div class="card-s" id="agencyCard"><h3>Your agency details</h3><p>Saved to your account. Used on every agreement, invoice and payment link, on all your devices.</p><div class="grid2">
         <label class="f"><span>Signing as</span><input type="text" id="a-owner" data-k="agency.owner"></label>
         <label class="f"><span>Title</span><input type="text" id="a-title" data-k="agency.title"></label>
@@ -1520,6 +1531,37 @@ async function logout(){
   USER=null;booted=false;DEALS=[];showAuth();renderLogin("ok","You're logged out.");
 }
 $id("logout").onclick=logout;$id("logout2").onclick=logout;
+
+/* ---- change password (Settings) ---- */
+$id("pwOld").addEventListener("focus",()=>{if(USER)$id("pwUser").value=USER.email||""});
+$id("pwShow").onchange=e=>["pwOld","pwNew","pwNew2"].forEach(id=>$id(id).type=e.target.checked?"text":"password");
+$id("pwForm").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const hint=$id("pwHint"),btn=$id("pwBtn"),old=$id("pwOld").value,a=$id("pwNew").value,b=$id("pwNew2").value;
+  const bad=(t,id)=>{hint.textContent=t;hint.className="hint bad";if(id)$id(id).focus()};
+  if(!sb||!USER||!USER.email)return bad("Log in again first.");
+  if(!old)return bad("Enter your current password.","pwOld");
+  if(a.length<8)return bad("The new password needs at least 8 characters.","pwNew");
+  if(!/[A-Za-z]/.test(a)||!/[0-9]/.test(a))return bad("Use both letters and numbers in the new password.","pwNew");
+  if(a!==b)return bad("The two new passwords don't match.","pwNew2");
+  if(a===old)return bad("The new password is the same as the current one.","pwNew");
+  btn.disabled=true;btn.classList.add("busy");btn.textContent="Changing";
+  try{
+    // check the current password first, so someone at an unlocked computer can't change it
+    const chk=await sb.auth.signInWithPassword({email:USER.email,password:old});
+    if(chk.error){bad(/invalid|credentials/i.test(chk.error.message||"")?"Current password is wrong.":"Couldn't check your password: "+chk.error.message,"pwOld");return}
+    const {error}=await sb.auth.updateUser({password:a});
+    if(error){
+      const m=error.message||"";
+      bad(/same|different from the old/i.test(m)?"Choose a password you haven't used here before.":/weak|short|characters/i.test(m)?"Supabase says this password is too weak. Try a longer one.":/reauth|nonce|recent/i.test(m)?"For safety, log out and log in again, then change the password.":"Couldn't change the password: "+m,"pwNew");
+      return;
+    }
+    $id("pwForm").reset();["pwOld","pwNew","pwNew2"].forEach(id=>$id(id).type="password");
+    hint.textContent="Password changed ✓ Use the new one next time you log in.";hint.className="hint";
+    toast("Password changed ✓","Use the new password next time you log in, on every device.");
+  }catch(err){bad("Couldn't reach Supabase. Check your internet and try again.")}
+  finally{btn.disabled=false;btn.classList.remove("busy");btn.textContent="Change password"}
+});
 
 /* ---- auth screens ---- */
 function showAuth(){$id("app").hidden=true;$id("auth").hidden=false;document.title="Veltix Admin · Log in"}
