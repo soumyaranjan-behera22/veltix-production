@@ -5,7 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#07080A">
-<title>Pay Veltix</title>
+<title>Payment request · Veltix</title>
+<meta name="description" content="Secure UPI payment request from Veltix.">
+<meta property="og:site_name" content="Veltix">
+<meta property="og:title" content="Payment request · Veltix">
+<meta property="og:description" content="Secure UPI payment to Veltix, veltix.in">
+<meta property="og:image" content="https://veltix.in/og-image.jpg">
+<meta property="og:type" content="website">
 <link rel="icon" href="/desk/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -262,6 +268,7 @@ button,.btn,.copy,.app{-webkit-tap-highlight-color:transparent;-webkit-user-sele
 </div>
 
 <script src="/desk/config.js"></script>
+<script src="/desk/assets/supabase.js"></script>
 <script src="/desk/assets/qrcode.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -275,7 +282,7 @@ button,.btn,.copy,.app{-webkit-tap-highlight-color:transparent;-webkit-user-sele
   });
 })();
 
-(function(){
+(async function(){
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=n=>"₹"+Math.round(n).toLocaleString("en-IN");
@@ -307,7 +314,23 @@ function decode(s){
   return {c:f[1],b:f[2]||f[1],p:f[3],inv:(f[4]||"").replace(/^~/,"VLX-INV-"),amt:Number(f[5]),lbl:f[6],tot:Number(f[7])||0,paid:Number(f[8])||0,due,upi:f[10],pn:f[11]||"Veltix",wa:f[12],biz:f[13]==="b"};
 }
 let D=null;
-try{const q=new URLSearchParams(location.search).get("d");if(q)D=decode(q)}catch(e){D=null}
+// short link: veltix.in/p/<code> (saved by the desk in Supabase)
+const SHORT=(location.pathname.match(/^\/p\/([A-Za-z0-9]{6,16})\/?$/)||[])[1]||new URLSearchParams(location.search).get("c");
+if(SHORT){
+  $("#app").innerHTML=`<div class="card"><div class="head"><span class="brand">VELTIX</span><span class="kick">Payment</span></div><p style="margin-top:18px">Opening your payment request…</p></div>`;
+  try{
+    const C=window.VELTIX_CONFIG||{};
+    const sb=window.supabase.createClient(String(C.supabaseUrl||"").trim().replace(/\/$/,""),String(C.supabaseAnonKey||"").trim(),{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+    const {data,error}=await sb.rpc("pay_link_get",{p_code:SHORT});
+    if(error)throw error;
+    if(data)D={...data,amt:Number(data.amt),tot:Number(data.tot)||0,paid:Number(data.paid)||0,biz:!!data.biz};
+  }catch(e){
+    $("#app").innerHTML=`<div class="card"><div class="head"><span class="brand">VELTIX</span><span class="kick">Payment</span></div><p style="margin-top:18px">We couldn't open this payment request. Check your internet and try again.</p><div class="stack"><button class="btn dark" type="button" onclick="location.reload()">Try again</button></div></div>`;
+    return;
+  }
+}else{
+  try{const q=new URLSearchParams(location.search).get("d");if(q)D=decode(q)}catch(e){D=null}
+}
 if(!D||!D.upi||!(D.amt>0)){
   $("#app").innerHTML=`<div class="card"><div class="head"><span class="brand">VELTIX</span><span class="kick">Payment</span></div><p style="margin-top:18px">This payment link is incomplete. Please ask Veltix to send it again.</p></div>`;
   return;

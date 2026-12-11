@@ -158,7 +158,10 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--blue)}
 .es-state.ok .dot{background:var(--ok)}.es-state.wait .dot{background:var(--warn)}.es-state.bad .dot{background:var(--bad)}
 .es-warn{margin-top:10px;font-size:13px;color:#EFCB92;background:rgba(227,165,74,.08);border:1px solid rgba(227,165,74,.28);border-radius:var(--r-m);padding:10px 12px}
 .sg{font-style:normal;font-size:11px;font-family:var(--f-mono);letter-spacing:.04em;margin-left:6px;white-space:nowrap}
-.sg.ok{color:var(--ok)}.sg.wait{color:var(--warn)}.sg.bad{color:var(--bad)}
+.sg.ok{color:var(--ok)}.sg.wait{color:var(--warn)}.sg.bad{color:var(--bad)}.sg.none{color:var(--faint)}
+.es-banner{max-width:794px;margin:0 auto 14px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:rgba(76,194,126,.08);border:1px solid rgba(76,194,126,.35);color:#BFE8CF;border-radius:var(--r-m);padding:11px 14px;font-size:13.5px}
+.es-banner b{color:#E6F6EC;font-weight:600}
+body:not([data-view="agreement"]):not([data-view="edit"]) #signedNote,body[data-view="invoice"] #signedNote{display:none!important}
 .deals{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .deals select{width:auto;flex:1;min-width:140px}
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:max-content;max-width:min(380px,calc(100% - 32px));display:grid;gap:3px;
@@ -733,6 +736,7 @@ body::before{content:"";position:fixed;inset:0;z-index:100;pointer-events:none;o
       <div id="esBody"></div>
       <p class="hint">The client opens the link, reads this agreement, and signs with their finger, mouse or typed name. Their signature appears next to yours, with a signing certificate (time, IP address, device and the agreement's fingerprint) as proof. A signed agreement can't be changed.</p>
     </section>
+    <div class="es-banner" id="signedNote" hidden></div>
     <article class="paper" id="doc-agreement"></article>
     <article class="paper" id="doc-invoice"></article>
   </main>
@@ -1024,14 +1028,14 @@ function renderSum(m){
   h.textContent=pct===100?"Milestones add up to 100%.":`Milestones add up to ${pct}%. Make them total 100%.`;h.className="hint"+(pct===100?"":" bad");
   document.getElementById("sampleNote").hidden=!S.sample;
 }
-let rq=0,st=0;function refresh(){if(rq)return;rq=requestAnimationFrame(()=>{rq=0;const m=calc();renderAgreement(m);renderInvoice(m);renderSum(m);clearTimeout(st);st=setTimeout(saveDraft,300)})}
+let rq=0,st=0;function refresh(){if(rq)return;rq=requestAnimationFrame(()=>{rq=0;const m=calc();renderAgreement(m);applySignedView();renderInvoice(m);renderSum(m);clearTimeout(st);st=setTimeout(saveDraft,300)})}
 
 /* ---------- tabs ---------- */
 function setView(v){const changed=document.body.dataset.view!==v;document.body.dataset.view=v;
   if(changed){document.querySelectorAll(".paper,#pane-edit,.view").forEach(el=>{el.classList.remove("fade");void el.offsetWidth;el.classList.add("fade")});window.scrollTo({top:0,behavior:"smooth"})}
   const desk=innerWidth>=1000;
   document.querySelectorAll(".tabs [data-v],.bottomnav [data-v]").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.v===v||(desk&&v==="edit"&&b.dataset.v==="agreement"))));
-  if(v==="deals")renderDashboard();
+  if(v==="deals"){renderDashboard();if(typeof refreshSigns==="function")refreshSigns()}
   closeMenu();
 }
 document.addEventListener("click",e=>{const b=e.target.closest(".tabs [data-v],.bottomnav [data-v],.menu [data-v]");if(b)setView(b.dataset.v)});
@@ -1408,6 +1412,12 @@ const docNo=w=>w==="invoice"?S.doc.invoiceNo:S.doc.agreementNo;
 const fileName=w=>{const who=(S.client.business||S.client.name||"client").replace(/^Sample:\s*/,"").replace(/[^\w\- ]+/g,"").trim().replace(/\s+/g,"-");return `${docNo(w)}_${who}.pdf`};
 async function buildPdf(which){
   if(!window.html2canvas||!window.jspdf)throw new Error("libs");
+  const sf=which==="agreement"&&signedFull();
+  if(sf){ // signed: the agreement both of you signed, then the signing certificate
+    const cert=document.createElement("article");cert.className="paper";cert.innerHTML=VXSign.certificateHtml(sf);
+    const pdf=await VXSign.buildPdf([document.getElementById("doc-agreement"),cert],`${sf.agreement_no} · signed`);
+    return {pdf,name:fileName(which).replace(/\.pdf$/,"_signed.pdf")};
+  }
   const host=document.createElement("div");host.className="pdf-host";host.style.cssText="position:fixed;left:-10000px;top:0;width:794px";
   const clone=document.getElementById("doc-"+which).cloneNode(true);clone.style.animation="none";clone.style.display="block";host.appendChild(clone);document.body.appendChild(host);
   try{
@@ -1442,7 +1452,9 @@ document.getElementById("pdfBtn").onclick=async()=>{
 function waNumber(){let d=(S.client.phone||"").replace(/\D/g,"");if(d.startsWith("0"))d=d.replace(/^0+/,"");if(d.length===10)d="91"+d;return d}
 function message(){
   const m=calc(),due=addDays(S.doc.date,num(S.doc.dueDays));
-  return `Hi ${S.client.name||"there"}, here's where we stand on ${S.project.name||"your project"}:\n\nTotal: ${fmt(m.total)}\nReceived: ${fmt(m.paid)}\nBalance: ${fmt(m.balance)}${m.balance?` (due ${nice(due)})`:""}\nDelivery: ${deliveryText()}\n\n${S.agency.upi?`UPI: ${S.agency.upi}\n`:""}Attached: agreement ${S.doc.agreementNo} and invoice ${S.doc.invoiceNo}.\n\n${S.agency.owner}, Veltix · veltix.in`;
+  const signed=!!signedFull();
+  const money=m.balance>0?`Total ${fmt(m.total)} · Paid ${fmt(m.paid)} · Balance ${fmt(m.balance)}, due ${nice(due).replace(/ \d{4}$/,"")}`:`Total ${fmt(m.total)} · Paid in full`;
+  return `Hi ${S.client.name||"there"},\n\nAttached: ${signed?"signed agreement":"agreement"} and invoice for *${S.project.name||"your website project"}*.\n${money}\n\n${S.agency.owner||"Team"}\nVeltix`;
 }
 const canShareFiles=(()=>{try{return !!(navigator.canShare&&navigator.canShare({files:[new File(["x"],"x.pdf",{type:"application/pdf"})]}))}catch(e){return false}})();
 let ready=null;
@@ -1486,6 +1498,27 @@ function nextRequest(){
   return {amt:m.balance,lbl:"Balance payment"};
 }
 function b64u(str){return btoa(unescape(encodeURIComponent(str))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"")}
+function payData(){
+  const m=calc();let wa=(S.agency.phone||"").replace(/\D/g,"").replace(/^0+/,"");if(wa.length===10)wa="91"+wa;
+  const biz=(S.client.business||"").replace(/^Sample:\s*/,"");
+  return {c:S.client.name||"",b:biz||S.client.name||"",p:S.project.name||"",inv:S.doc.invoiceNo,amt:Math.round(num(document.getElementById("req-amt").value)),
+    lbl:document.getElementById("req-lbl").value||"Payment",tot:Math.round(m.total),paid:Math.round(m.paid),due:addDays(S.doc.date,num(S.doc.dueDays)),
+    upi:(S.agency.upi||"").trim().toLowerCase(),pn:(S.agency.accName||"Veltix").trim(),wa,biz:!!S.agency.bizUpi};
+}
+const PAYLINKS={};
+// veltix.in/p/<code>: the request is saved in Supabase (desk-setup/short-links.sql); the long link is the fallback
+async function getPayLink(){
+  const d=payData(),key=JSON.stringify(d);
+  if(PAYLINKS[key])return PAYLINKS[key];
+  const {data,error}=await sb.rpc("pay_link_create",{p_data:d});
+  if(error){
+    const m=error.message||"";
+    if(/pay:upi/.test(m)){toast("This UPI ID isn't approved","Pick an approved UPI ID, then try again.");return null}
+    if(/pay:amount/.test(m)){toast("Enter an amount");return null}
+    console.warn("short link unavailable, using the long link",error);return payLink();
+  }
+  const l=location.origin+"/p/"+data;PAYLINKS[key]=l;document.getElementById("req-link").value=l;return l;
+}
 function payLink(){
   const m=calc(),amt=Math.round(num(document.getElementById("req-amt").value));
   let wa=(S.agency.phone||"").replace(/\D/g,"").replace(/^0+/,"");if(wa.length===10)wa="91"+wa;
@@ -1497,7 +1530,7 @@ function payLink(){
   return location.origin+(isLocal?"/desk/pay.html":"/pay")+"?d="+b64u(f.map(x=>String(x??"").replace(/\|/g,"/")).join("|"));
 }
 const isLocal=/^(localhost|127\.|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
-function updateLink(){const l=payLink();document.getElementById("req-link").value=l;document.getElementById("reqOpen").href=l}
+function updateLink(){const l=PAYLINKS[JSON.stringify(payData())];const f=document.getElementById("req-link");f.value=l||"";f.placeholder="Short link (veltix.in/p/…) is made when you send, copy or preview";document.getElementById("reqOpen").href="#"}
 const reqPanel=document.getElementById("reqPanel");
 document.getElementById("reqBtn").onclick=()=>{
   if(!reqPanel.hidden){reqPanel.hidden=true;document.getElementById("reqBtn").setAttribute("aria-expanded","false");return}
@@ -1588,18 +1621,25 @@ document.getElementById("a-upi").addEventListener("change",async()=>{
   if(upiOk()){clearTimeout(setTimer);saveSettingsNow()}
   else if(UPI_RE.test(v)&&!isApproved(v))toast("This UPI ID isn't approved by the owner, so payment links to it will be blocked.");
 });
-document.getElementById("reqOpen").addEventListener("click",e=>{if(needUpi())e.preventDefault()});
+document.getElementById("reqOpen").addEventListener("click",async e=>{
+  e.preventDefault();if(needUpi())return;
+  const w=window.open("about:blank","_blank");const l=await getPayLink();
+  if(l&&w)w.location.href=l;else if(w)w.close();
+});
 function needUpi(){if(upiOk())return false;toast(UPI_RE.test(String(S.agency.upi||"").trim())?"This UPI ID isn't approved by the owner. Pick an approved one.":"Add a valid UPI ID first");document.getElementById("req-upi").focus();return true}
 ["req-amt","req-lbl"].forEach(id=>document.getElementById(id).addEventListener("input",updateLink));
-document.getElementById("reqCopy").onclick=async()=>{if(needUpi())return;const l=payLink();try{await navigator.clipboard.writeText(l);toast("Link copied")}catch(e){const i=document.getElementById("req-link");i.select();toast("Select and copy the link")}};
-document.getElementById("reqWa").onclick=()=>{
+document.getElementById("reqCopy").onclick=async()=>{if(needUpi())return;const l=await getPayLink();if(!l)return;try{await navigator.clipboard.writeText(l);toast("Link copied")}catch(e){const i=document.getElementById("req-link");i.value=l;i.select();toast("Select and copy the link")}};
+document.getElementById("reqWa").onclick=async()=>{
   if(needUpi())return;
   const amt=num(document.getElementById("req-amt").value);
   if(amt<=0){toast("Enter an amount");return}
   if(isLocal){toast("Test mode","Links made on this computer won't open for clients. Use Preview to check it, and send real links from veltix.in/desk.");return}
   const num_=waNumber();
-  const t=`Hi ${S.client.name||"there"}, here's the payment link for ${document.getElementById("req-lbl").value||"your project"} (${S.project.name||"website project"}):\n\n${fmt(amt)} · invoice ${S.doc.invoiceNo}\n\nPay here 👇\n${payLink()}\n\n${S.agency.bizUpi?"It opens PhonePe, Google Pay or Paytm with the amount filled in.":"It shows our UPI ID and the exact amount to pay."} You'll get a receipt as soon as you pay.\n\n${S.agency.owner}, Veltix`;
-  window.open(num_.length>=11?`https://wa.me/${num_}?text=${encodeURIComponent(t)}`:`https://wa.me/?text=${encodeURIComponent(t)}`,"_blank");
+  const w=window.open("about:blank","_blank"); // open now, while the click still counts
+  const l=await getPayLink();if(!l){if(w)w.close();return}
+  const t=`Hi ${S.client.name||"there"},\n\nPayment request for *${S.project.name||"your website project"}*\n${document.getElementById("req-lbl").value||"Payment"}: *${fmt(amt)}*\nInvoice ${S.doc.invoiceNo}\n\nPay securely: ${l}\n\n${S.agency.owner||"Team"}\nVeltix`;
+  const url=num_.length>=11?`https://wa.me/${num_}?text=${encodeURIComponent(t)}`:`https://wa.me/?text=${encodeURIComponent(t)}`;
+  if(w)w.location.href=url;else location.href=url;
 };
 /* ---------- online signature (needs desk-setup/esign.sql) ---------- */
 let SIGNREQS=null; // null = e-sign not set up yet, [] = nothing sent yet
@@ -1616,10 +1656,11 @@ function reqState(r){
   return r.status;
 }
 function signTag(dealId){
+  if(SIGNREQS&&!latestReq(dealId))return ` <i class="sg none">Not sent for signature</i>`;
   const m={signed:["ok","✓ Signed"],sent:["wait","Awaiting signature"],viewed:["wait","Opened, not signed"],changes:["bad","Changes asked"],declined:["bad","Declined"],expired:["bad","Sign link expired"]}[reqState(latestReq(dealId))];
   return m?` <i class="sg ${m[0]}">${m[1]}</i>`:"";
 }
-const signLink=r=>location.origin+"/sign?t="+r.token;
+const signLink=r=>location.origin+(r.token.length===12?"/s/"+r.token:"/sign?t="+r.token);
 function agreementSnapshot(){
   const m=calc();renderAgreement(m);
   const c=S.client,a=S.agency;
@@ -1628,6 +1669,43 @@ function agreementSnapshot(){
     client:{name:c.name||"",business:(c.business||"").replace(/^Sample:\s*/,""),email:c.email||"",phone:c.phone||""},
     agency:{owner:a.owner||"Veltix",title:a.title||"",email:a.email||"",phone:a.phone||""}};
 }
+/* signed deals: the Agreement tab shows exactly what was signed, with both signatures */
+const SIGFULL={}; // request id → full signed record (signature, IP, device…)
+function signedFull(){
+  if(S.sample||!S.id)return null;
+  const r=latestReq(S.id);
+  return r&&r.status==="signed"&&SIGFULL[r.id]?SIGFULL[r.id]:null;
+}
+let sigLoading=null;
+function applySignedView(){
+  const note=$id("signedNote");
+  const r=!S.sample&&S.id?latestReq(S.id):null;
+  if(!r||r.status!=="signed"){if(note)note.hidden=true;return}
+  const full=SIGFULL[r.id];
+  if(!full){ // fetch once, then draw
+    if(sigLoading!==r.id){sigLoading=r.id;
+      sb.from("sign_requests").select("*").eq("id",r.id).single().then(({data,error})=>{
+        sigLoading=null;if(error||!data){console.warn(error);return}
+        SIGFULL[r.id]={...data,state:"signed"};refresh();
+      });}
+    return;
+  }
+  VXSign.renderAgreement(document.getElementById("doc-agreement"),full);
+  if(note){note.hidden=false;note.innerHTML=`<span><b>Signed by ${esc(full.signer_name)}</b> · ${esc(VXSign.ist(full.signed_at))}. This is the signed version and it can't change.</span><span>Download PDF gives the signed copy with its certificate.</span>`}
+}
+// fresh signature status: on the Deals tab and when you come back to the desk
+let signsAt=0;
+async function refreshSigns(force){
+  if(!sb||!USER||(!force&&Date.now()-signsAt<8000))return;signsAt=Date.now();
+  const before=JSON.stringify(SIGNREQS&&SIGNREQS.map(r=>r.id+r.status));
+  await loadSignReqs();
+  if(JSON.stringify(SIGNREQS&&SIGNREQS.map(r=>r.id+r.status))===before)return;
+  if(document.body.dataset.view==="deals")renderDashboard();
+  refresh();if(!esPanel.hidden)renderEsign(false);
+}
+addEventListener("focus",()=>refreshSigns());
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshSigns()});
+setInterval(()=>{if(!document.hidden)refreshSigns()},60000);
 const esPanel=$id("esignPanel"),esBtn=$id("esignBtn");
 let esBusy=false;
 const esRow=(kind,title,text)=>`<div class="es-state ${kind}"><span class="dot"></span><div><b>${esc(title)}</b>${esc(text)}</div></div>`;
@@ -1654,7 +1732,7 @@ async function renderEsign(fresh){
   $id("esSub").textContent=S.doc.agreementNo+(isLocal?" · test mode":"");
   let head,acts,extra="";
   if(!r){head=esRow("","Not sent yet",`Create a signing link and send it to ${S.client.name} on WhatsApp.`);acts=esB("create","Create signing link","pay")}
-  else if(st==="signed"){head=esRow("ok","Signed by "+r.signer_name,"on "+I(r.signed_at)+". Both signatures and the signing certificate are in the signed PDF.");acts=esB("pdf","Download signed PDF","primary")+esB("refresh","Refresh")}
+  else if(st==="signed"){if(!SIGFULL[r.id])applySignedView();head=esRow("ok","Signed by "+r.signer_name,"on "+I(r.signed_at)+". Both signatures and the signing certificate are in the signed PDF.");acts=esB("pdf","Download signed PDF","primary")+esB("refresh","Refresh")}
   else if(st==="declined"){head=esRow("bad","Declined by the client",`“${r.response_note||""}” · ${I(r.responded_at)}`);acts=esB("create","Send a new version","pay")}
   else if(st==="expired"){head=esRow("bad","Link expired",`Created ${I(r.created_at)}. Links work for 30 days.`);acts=esB("create","Create a new link","pay")}
   else{
@@ -1668,18 +1746,19 @@ async function renderEsign(fresh){
   // warn if the deal changed after the link was sent: the client would sign the old version
   if(r&&["sent","viewed","changes"].includes(st)){
     try{
-      const now=await VXSign.sha256(agreementSnapshot().html);
+      const now=await VXSign.sha256(agreementSnapshot().html);applySignedView();
       if(now!==r.doc_hash&&$id("esStale"))$id("esStale").innerHTML=`<div class="es-warn">You changed this deal after sending the link. The client would sign the <b>old</b> version. ${esB("create","Create a new link with the changes","pay")}</div>`;
     }catch(e){}
   }
 }
-const esMessage=r=>`Hi ${S.client.name||"there"}, here's the agreement for ${S.project.name||"your website project"} (${r.agreement_no}).\n\nPlease read it and sign online here 👇\n${signLink(r)}\n\nIt takes about 2 minutes, and you get a signed PDF copy right after. The link works for 30 days.\n\n${S.agency.owner||"Team"}, Veltix`;
+const esMessage=r=>`Hi ${S.client.name||"there"},\n\nYour project agreement for *${S.project.name||"your website project"}* is ready for review and signature.\n\nReview & sign: ${signLink(r)}\n\n${S.agency.owner||"Team"}\nVeltix`;
 async function esCreate(){
   if(esBusy)return;esBusy=true;
   try{
     clearTimeout(dealTimer);await saveDealNow(); // the deal must be in the database first
     if($id("sync").dataset.state==="err")throw new Error("network");
-    const {error}=await sb.rpc("esign_create",{p_deal:S.id,p_snapshot:agreementSnapshot()});
+    const snap=agreementSnapshot();applySignedView();
+    const {error}=await sb.rpc("esign_create",{p_deal:S.id,p_snapshot:snap});
     if(error)throw error;
     await loadSignReqs();await renderEsign(false);
     toast("Signing link ready","Send it to the client on WhatsApp.");

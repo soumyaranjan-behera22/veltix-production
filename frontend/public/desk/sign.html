@@ -6,7 +6,13 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#07080A">
-<title>Sign your agreement · Veltix</title>
+<title>Agreement for signature · Veltix</title>
+<meta name="description" content="Review and sign your project agreement with Veltix.">
+<meta property="og:site_name" content="Veltix">
+<meta property="og:title" content="Agreement for signature · Veltix">
+<meta property="og:description" content="Review and sign your project agreement securely, veltix.in">
+<meta property="og:image" content="https://veltix.in/og-image.jpg">
+<meta property="og:type" content="website">
 <link rel="icon" href="/desk/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Caveat:wght@500&display=swap">
@@ -213,7 +219,8 @@ const X=window.VXSign,esc=X.esc;
 const CFG=window.VELTIX_CONFIG||{};
 const url=String(CFG.supabaseUrl||"").trim().replace(/\/$/,""),key=String(CFG.supabaseAnonKey||"").trim();
 const sb=(url&&key&&window.supabase)?window.supabase.createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}}):null;
-const token=(new URLSearchParams(location.search).get("t")||"").trim().toLowerCase();
+// veltix.in/s/<code> (or the older veltix.in/sign?t=<code>)
+const token=((location.pathname.match(/^\/s\/([A-Za-z0-9]{12,48})\/?$/)||[])[1]||new URLSearchParams(location.search).get("t")||"").trim();
 let REQ=null,mode="draw";
 
 function show(id){["loading","problem","flow"].forEach(x=>$(x).hidden=x!==id)}
@@ -228,7 +235,7 @@ function waLink(text){
 /* ---------- load ---------- */
 async function load(){
   if(!sb){problem("This page isn't set up","The signing page can't reach Veltix right now. Please tell Veltix.");return}
-  if(!/^[0-9a-f]{48}$/.test(token)){problem("This link isn't complete","Open the full link Veltix sent you. If it still doesn't work, ask Veltix for a new one.");return}
+  if(!/^([0-9a-f]{48}|[A-Za-z0-9]{12})$/.test(token)){problem("This link isn't complete","Open the full link Veltix sent you. If it still doesn't work, ask Veltix for a new one.");return}
   const {data,error}=await sb.rpc("esign_get",{p_token:token});
   if(error){problem("Couldn't open the agreement",X.errorText(error),`<div class="btnrow"><button class="btn dark" type="button" onclick="location.reload()">Try again</button></div>`);return}
   REQ=data;render();

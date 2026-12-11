@@ -15,9 +15,9 @@
 .cert{display:grid;grid-template-columns:190px minmax(0,1fr);gap:0;margin-top:14px;border-top:1px solid #151515}
 .cert dt,.cert dd{padding:9px 0;border-bottom:1px dashed #c8c1b4;margin:0}
 .cert dt{font-family:var(--f-mono,monospace);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#66625b;padding-right:12px}
-.cert dd{font-size:13px;word-break:break-word}
-.cert .mono{font-family:var(--f-mono,monospace);font-size:12px}
-.cert-sig{background:#fff;border:1px solid #e2dbcd;border-radius:8px;padding:8px 12px;display:inline-block}
+.cert dd{font-size:13px;min-width:0}
+.cert .cert-mono{font-family:var(--f-mono,monospace);font-size:12px}
+.cert-sig{background:#fff;border:1px solid #e2dbcd;border-radius:8px;padding:8px 12px;display:block;width:max-content;max-width:100%}
 .cert-sig img{height:64px;width:auto;display:block}
 .cert-seal{display:flex;gap:10px;align-items:center;margin-top:18px;padding:12px 14px;border:1.5px solid #4aa874;border-radius:10px;color:#24603d;background:rgba(108,194,143,.08);font-size:12.5px}
 .cert-seal b{font-family:var(--f-display,sans-serif);font-size:14px}
@@ -98,12 +98,12 @@
       ["Signed by", `<b>${esc(req.signer_name)}</b>`],
       ["Signer email", esc(req.signer_email)],
       ["Signed at", `<b>${esc(ist(req.signed_at))}</b>`],
-      ["IP address", `<span class="mono">${esc(req.signed_ip || "not recorded")}</span>`],
-      ["Device", `${esc(device(req.signed_ua))}<div class="mono" style="font-size:10.5px;color:#66625b;margin-top:2px">${esc(req.signed_ua || "")}</div>`],
-      ["Signature", req.signature ? `<span class="cert-sig"><img src="${esc(req.signature)}" alt="Client signature"></span>` : "—"],
+      ["IP address", `<span class="cert-mono">${esc(req.signed_ip || "not recorded")}</span>`],
+      ["Device", `${esc(device(req.signed_ua))}<div class="cert-mono" style="font-size:10.5px;color:#66625b;margin-top:2px">${esc(String(req.signed_ua || "").replace(/(\S{40})(?=\S)/g, "$1 "))}</div>`],
+      ["Signature", req.signature ? `<div class="cert-sig"><img src="${esc(req.signature)}" alt="Client signature"></div>` : "—"],
       ["Consent given", esc(req.consent_text || "")],
-      ["Document fingerprint", `<span class="mono">SHA-256 ${esc(req.doc_hash)}</span>`],
-      ["Record ID", `<span class="mono">${esc(req.id)}</span>`]
+      ["Document fingerprint", `<span class="cert-mono">SHA-256<br>${esc(String(req.doc_hash||"").replace(/(.{8})(?=.)/g,"$1 "))}</span>`],
+      ["Record ID", `<span class="cert-mono">${esc(req.id)}</span>`]
     ];
     return `
   <div class="p-head blk"><div class="p-brand">VELTIX</div><div class="p-kicker">Signing certificate</div></div>

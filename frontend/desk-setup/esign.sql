@@ -8,13 +8,32 @@
 --     of signing: name, email, drawn/typed signature, time, IP address and device.
 --   • A signed agreement can never be edited or deleted from the desk. Deleting the
 --     deal keeps the signed record.
---   • Clients never log in. They open veltix.in/sign?t=<secret link> and can only
+--   • Clients never log in. They open veltix.in/s/<secret code> and can only
 --     read and sign that one agreement, through the functions below.
 --
 -- Team emails allowed to send signing links: keep this list the same as
 -- adminEmails in public/desk/config.js.
 
 create extension if not exists pgcrypto with schema extensions;
+
+-- Short random codes for links (veltix.in/s/<code>, veltix.in/p/<code>).
+-- No look-alike letters (0/O, 1/l/I). 12 characters ≈ 70 bits: impossible to guess.
+create or replace function public.vx_short_code(n int) returns text
+language plpgsql volatile set search_path = public, extensions as $$
+declare
+  chars constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  b bytea := extensions.gen_random_bytes(n);
+  s text := '';
+begin
+  for i in 0..n-1 loop
+    s := s || substr(chars, (get_byte(b, i) % length(chars)) + 1, 1);
+  end loop;
+  return s;
+end $$;
+
+-- A signing link code: new short ones, or the long ones sent before
+create or replace function public.esign_token_ok(t text) returns boolean
+language sql immutable as $$ select coalesce(t ~ '^([0-9a-f]{48}|[A-Za-z0-9]{12})$', false) $$;
 
 create or replace function public.esign_team() returns boolean
 language sql stable security definer set search_path = public as $$
@@ -127,7 +146,7 @@ begin
 
   insert into public.sign_requests (token, deal_id, created_by, status, agreement_no, client_name, snapshot, doc_hash)
   values (
-    encode(extensions.gen_random_bytes(24), 'hex'),
+    public.vx_short_code(12),
     p_deal, auth.uid(), 'sent', left(ag, 60), left(p_snapshot#>>'{client,name}', 120), p_snapshot,
     encode(extensions.digest(convert_to(html, 'UTF8'), 'sha256'), 'hex')
   )
@@ -150,7 +169,7 @@ create or replace function public.esign_get(p_token text) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare r public.sign_requests;
 begin
-  if p_token is null or p_token !~ '^[0-9a-f]{48}$' then return jsonb_build_object('state','invalid'); end if;
+  if not public.esign_token_ok(p_token) then return jsonb_build_object('state','invalid'); end if;
   select * into r from public.sign_requests where token = p_token;
   if not found then return jsonb_build_object('state','invalid'); end if;
   if r.status = 'void' then
@@ -171,7 +190,7 @@ declare
   r public.sign_requests;
   consent constant text := 'I have read this agreement, I agree to its terms, and I agree to sign it electronically. My electronic signature is as binding as my handwritten signature.';
 begin
-  if p_token is null or p_token !~ '^[0-9a-f]{48}$' then raise exception 'esign:invalid'; end if;
+  if not public.esign_token_ok(p_token) then raise exception 'esign:invalid'; end if;
   select * into r from public.sign_requests where token = p_token for update;
   if not found then raise exception 'esign:invalid'; end if;
   if r.status not in ('sent','viewed','changes') then raise exception 'esign:closed'; end if;
@@ -197,7 +216,7 @@ create or replace function public.esign_respond(p_token text, p_kind text, p_not
 language plpgsql security definer set search_path = public as $$
 declare r public.sign_requests;
 begin
-  if p_token is null or p_token !~ '^[0-9a-f]{48}$' then raise exception 'esign:invalid'; end if;
+  if not public.esign_token_ok(p_token) then raise exception 'esign:invalid'; end if;
   if p_kind not in ('changes','declined') then raise exception 'esign:kind'; end if;
   if length(trim(coalesce(p_note,''))) < 3 or length(p_note) > 2000 then raise exception 'esign:note'; end if;
   select * into r from public.sign_requests where token = p_token for update;
@@ -210,6 +229,8 @@ begin
 end $$;
 
 -- 5. Who may call what ---------------------------------------------------------
+revoke all on function public.vx_short_code(int)               from public, anon, authenticated;
+revoke all on function public.esign_token_ok(text)             from public, anon, authenticated;
 revoke all on function public.esign_team()                     from public, anon, authenticated;
 revoke all on function public.esign_ip()                       from public, anon, authenticated;
 revoke all on function public.esign_payload(public.sign_requests) from public, anon, authenticated;
