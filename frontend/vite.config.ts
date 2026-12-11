@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, type Connect, type Plugin } from 'vite';
 
-// Veltix Desk lives in public/desk. On Vercel, vercel.json maps /desk and /pay
+// Veltix Desk lives in public/desk. On Vercel, vercel.json maps /desk, /pay and /sign
 // to it. This does the same for `npm run dev` and `npm run preview`, so local
 // testing matches production.
 function deskRoutes(): Plugin {
@@ -11,6 +11,7 @@ function deskRoutes(): Plugin {
     '/desk': '/desk/index.html',
     '/desk/': '/desk/index.html',
     '/pay': '/desk/pay.html',
+    '/sign': '/desk/sign.html',
   };
   const rewrite: Connect.NextHandleFunction = (req, _res, next) => {
     const [pathname, query] = (req.url ?? '').split('?');
