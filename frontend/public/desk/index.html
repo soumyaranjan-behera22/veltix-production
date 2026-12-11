@@ -1152,7 +1152,7 @@ function deliveryText(){
 }
 /* v3 documents: serif title, summary strip, numbered clauses, sealed signatures.
    Hooks kept for e-sign: [data-client-sig], [data-client-line] (class ag-sline), .ag-seal. */
-const AG_HEAD=(kind,no)=>`<div class="ag-head blk"><div class="ag-brand"><i>V</i>VELTIX</div><div class="ag-kind"><span>${kind}</span><span class="ag-chip">${esc(no)}</span></div></div>`;
+const AG_HEAD=(kind,no)=>`<div class="ag-head blk"><div class="ag-brand"><<img src="/veltix-admin-logo.png" alt="Veltix" style="width:32px;height:32px;border-radius:50%;display:block;flex:none">VELTIX</div><div class="ag-kind"><span>${kind}</span><span class="ag-chip">${esc(no)}</span></div></div>`;
 function agParties(fromLbl,toLbl){
   const a=S.agency,c=S.client,biz=(c.business||"").replace(/^Sample:\s*/,"");
   return `<div class="ag-parties blk">
