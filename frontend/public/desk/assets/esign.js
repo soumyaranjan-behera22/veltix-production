@@ -10,6 +10,7 @@
   const CSS = `
 .sig-blank .sig-client{height:78px;width:auto;max-width:calc(100% - 100px);display:block}
 .sig-blank.has-sig{display:flex;align-items:flex-end}
+.esig-ok{color:#2d7d4c!important}
 .esig-note{display:block;margin-top:3px;font-family:var(--f-mono,monospace);font-size:10.5px;letter-spacing:.02em;color:#2d7d4c}
 .cert-intro{margin:14px 0 4px;color:#2b2925}
 .cert{display:grid;grid-template-columns:190px minmax(0,1fr);gap:0;margin-top:14px;border-top:1px solid #151515}
@@ -79,7 +80,12 @@
       slot.replaceChildren(img);
     }
     const line = paper.querySelector("[data-client-line]");
-    if (line) {
+    if (line && line.classList.contains("ag-sline")) { // v3 agreement design
+      const b = snap.client && snap.client.business ? `, ${snap.client.business}` : "";
+      line.innerHTML = `<div class="ag-sname">${esc(req.signer_name)}${esc(b)}</div><div class="ag-sdate esig-ok">✓ Signed electronically · ${esc(ist(req.signed_at))}</div>`;
+      const seal = paper.querySelector(".ag-seal");
+      if (seal) { seal.classList.add("ok"); seal.innerHTML = "SIGNED<br>&amp;<br>SEALED"; }
+    } else if (line) {
       const biz = snap.client && snap.client.business ? ` for ${snap.client.business}` : "";
       line.innerHTML = `Signed, ${esc(req.signer_name)}${esc(biz)} · ${esc(istDate(req.signed_at))}<span class="esig-note">✓ Signed electronically · ${esc(ist(req.signed_at))}</span>`;
     }
@@ -173,7 +179,7 @@
   // Friendly text for errors raised by the database functions (esign:<code>)
   function errorText(err) {
     const m = String((err && (err.message || err.details)) || err || "");
-    const code = (m.match(/esign:(\w+)/) || [])[1];
+    const code = (m.match(/(?:esign|docs|pay):(\w+)/) || [])[1];
     return ({
       invalid: "This signing link isn't valid. Ask Veltix for a new one.",
       expired: "This signing link has expired. Ask Veltix for a new one.",
@@ -186,8 +192,12 @@
       note: "Write a short note (at least a few words).",
       not_allowed: "Your account can't send signing links. Ask the owner to add your email to esign.sql.",
       no_deal: "Save this deal first (type a client name), then try again.",
-      bad_snapshot: "The agreement is empty. Fill in the deal first."
-    })[code] || (/fetch|network|load failed/i.test(m) ? "Can't reach the server. Check your internet and try again." : /does not exist|schema cache|function/i.test(m) ? "E-sign isn't set up yet: run desk-setup/esign.sql in Supabase." : "Something went wrong. Please try again.");
+      bad_snapshot: "The agreement is empty. Fill in the deal first.",
+      not_signed: "The agreement isn't signed yet.",
+      bad_invoice: "The invoice is empty. Fill in the deal first.",
+      upi: "This UPI ID isn't approved. Pick an approved one in the payment panel.",
+      amount: "Enter an amount."
+    })[code] || (/fetch|network|load failed/i.test(m) ? "Can't reach the server. Check your internet and try again." : /does not exist|schema cache|function/i.test(m) ? "This isn't set up yet: run the desk-setup SQL files (esign.sql, short-links.sql, final-docs.sql) in Supabase." : "Something went wrong. Please try again.");
   }
 
   window.VXSign = { esc, sanitize, sha256, ist, istDate, device, renderAgreement, certificateHtml, buildPdf, downloadSigned, errorText };
