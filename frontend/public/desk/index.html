@@ -108,8 +108,12 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--blue)}
 .checks label:hover{background:var(--raise)}
 .checks input{margin-top:2px}
 .row{display:grid;gap:8px;align-items:center;margin-bottom:8px}
-.row.item{grid-template-columns:minmax(0,1fr) 54px 96px 34px}
-.row.pay{grid-template-columns:124px minmax(0,1fr) 88px 34px}
+.row.item{grid-template-columns:64px minmax(0,1fr) 40px;grid-template-areas:"d d d" "q r x"}
+.row.item [id^="it-d-"]{grid-area:d}.row.item [id^="it-q-"]{grid-area:q}.row.item [id^="it-r-"]{grid-area:r}.row.item .x{grid-area:x}
+.row.pay{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 40px;grid-template-areas:"d a x" "m m m"}
+.row.pay [id^="py-d-"]{grid-area:d}.row.pay [id^="py-a-"]{grid-area:a}.row.pay [id^="py-m-"]{grid-area:m}.row.pay .x{grid-area:x}
+.row.item,.row.pay{padding-bottom:12px;margin-bottom:12px;border-bottom:1px dashed var(--line-2)}
+.row.item:last-child,.row.pay:last-child{border-bottom:0;margin-bottom:4px}
 .row.ms{grid-template-columns:minmax(0,1fr) 64px 34px}
 .x{border:1px solid var(--line);background:none;border-radius:var(--r-s);height:40px;cursor:pointer;color:var(--muted)}
 .x:hover{color:var(--bad);border-color:rgba(240,112,94,.4)}
@@ -591,7 +595,7 @@ body::before{content:"";position:fixed;inset:0;z-index:100;pointer-events:none;o
    Star Border: a point of light travels along the top and bottom edge of the main buttons.
    Glare Hover: a sheet of light sweeps across a button when you hover or press it.
    Click Spark: see the small script at the end of the page. */
-.btn,.add,.back{overflow:hidden;isolation:isolate}
+.btn,.add,.back{position:relative;overflow:hidden;isolation:isolate}
 .btn::before,.add::before,.back::before,.auth .go::before{content:"";position:absolute;inset:0;z-index:2;pointer-events:none;border-radius:inherit;
   background:linear-gradient(-45deg,transparent 0%,transparent 42%,rgba(255,255,255,.28) 50%,transparent 58%,transparent 100%);background-size:250% 250%;background-repeat:no-repeat;background-position:-100% -100%;transition:background-position .7s ease}
 .btn:hover::before,.btn:active::before,.add:hover::before,.back:hover::before,.auth .go:hover::before{background-position:100% 100%}
@@ -1102,8 +1106,8 @@ document.getElementById("svcNew").addEventListener("blur",e=>{if(e.target.value.
 function renderRows(){
   document.getElementById("itemRows").innerHTML=S.items.map((it,i)=>`<div class="row item">
     <input type="text" id="it-d-${i}" aria-label="Description" data-arr="items:${i}:desc" value="${esc(it.desc)}" placeholder="Description">
-    <input type="number" id="it-q-${i}" aria-label="Qty" data-arr="items:${i}:qty" value="${it.qty}" min="0">
-    <input type="number" id="it-r-${i}" aria-label="Rate in rupees" data-arr="items:${i}:rate" value="${it.rate}" min="0">
+    <input type="number" id="it-q-${i}" aria-label="Qty" data-arr="items:${i}:qty" value="${it.qty}" min="0" title="Quantity">
+    <input type="number" id="it-r-${i}" aria-label="Rate in rupees" data-arr="items:${i}:rate" value="${it.rate}" min="0" placeholder="Rate ₹">
     <button class="x" type="button" data-del="items:${i}" aria-label="Remove line">×</button></div>`).join("");
   document.getElementById("msRows").innerHTML=S.schedule.map((m,i)=>`<div class="row ms">
     <input type="text" id="ms-l-${i}" aria-label="Milestone" data-arr="schedule:${i}:label" value="${esc(m.label)}">
@@ -1111,8 +1115,8 @@ function renderRows(){
     <button class="x" type="button" data-del="schedule:${i}" aria-label="Remove milestone">×</button></div>`).join("");
   document.getElementById("payRows").innerHTML=S.payments.map((p,i)=>`<div class="row pay">
     <input type="date" id="py-d-${i}" aria-label="Date" data-arr="payments:${i}:date" value="${esc(p.date)}">
-    <input type="text" id="py-m-${i}" aria-label="Mode" data-arr="payments:${i}:mode" value="${esc(p.mode)}" placeholder="UPI · UTR">
-    <input type="number" id="py-a-${i}" aria-label="Amount" data-arr="payments:${i}:amount" value="${p.amount}" min="0">
+    <input type="text" id="py-m-${i}" aria-label="Mode" data-arr="payments:${i}:mode" value="${esc(p.mode)}" placeholder="Mode and UTR, e.g. UPI · 427812345678">
+    <input type="number" id="py-a-${i}" aria-label="Amount" data-arr="payments:${i}:amount" value="${p.amount}" min="0" placeholder="Amount ₹">
     <button class="x" type="button" data-del="payments:${i}" aria-label="Remove payment">×</button></div>`).join("")||'<p class="hint">No payments yet.</p>';
 }
 document.getElementById("pane-edit").addEventListener("click",e=>{
@@ -1775,7 +1779,8 @@ function renderWa(){
   if(closed)h+=row(3,"Deal closed",`Final documents sent ${nice(closed.at)}`,B("final","Send again","")+B("reopen","Reopen deal",""),true);
   else{
     const miss=[!signed&&"signature",!paid&&(m.total?fmt(m.balance)+" balance":"price")].filter(Boolean);
-    h+=row(3,"Final documents & close deal",miss.length?"Waiting for: "+miss.join(" and "):"Signed agreement + paid receipt, one link",B("final","Send & close deal","primary",!!miss.length));
+    const rec=signed&&!paid&&m.total>0?B("record","Record "+fmt(m.balance)+" received","pay"):"";
+    h+=row(3,"Final documents & close deal",miss.length?"Waiting for: "+miss.join(" and ")+(rec?". Got the money? Record it first.":""):"Signed agreement + paid receipt, one link",rec+B("final","Send & close deal","primary",!!miss.length));
   }
   h+=`<p class="hint" style="margin-top:12px">Each button opens the client's WhatsApp chat with a short veltix.in link. <button class="linkbtn" type="button" data-wa="pdfs">Download PDFs instead</button></p>`;
   $id("waBody").innerHTML=h;
@@ -1817,6 +1822,7 @@ async function downloadPdfs(btn){
 $id("waBody").addEventListener("click",async e=>{
   const b=e.target.closest("[data-wa]");if(!b||b.disabled)return;const act=b.dataset.wa;
   if(act==="pdfs")return downloadPdfs(b);
+  if(act==="record"){recordBalance();return}
   if(act==="reopen"){delete S.closed;await saveDealNow();updateDealState();renderWa();toast("Deal reopened");return}
   const n=waNumber();
   if(n.length<11&&!isLocal){toast("Add the client's WhatsApp number first");goToField("c-phone","edit");return}
@@ -1833,7 +1839,7 @@ $id("waBody").addEventListener("click",async e=>{
       link=await getPayLink();if(link)text=payMessage(link,q.amt,q.lbl);
     }else if(act==="final"){
       link=await docsLinkNow();text=finalMessage(link);
-      if(!S.closed){S.closed={at:todayIso,link};await saveDealNow();updateDealState();toast("Deal closed ✓","The signed agreement and paid receipt are in the link.")}
+      if(!S.closed){S.closed={at:todayIso,link};await saveDealNow();updateDealState();refresh();toast("Deal closed ✓","The signed agreement and paid receipt are in the link.")}
       else S.closed.link=link;
     }
     if(!link){if(w)w.close();return}
@@ -2267,6 +2273,14 @@ function runNext(id,act){
   if(act!=="open")stepNow(act==="docs"?"final":act);
 }
 
+function recordBalance(){
+  const m=calc();if(m.balance<=0)return;
+  S.payments=S.payments.filter(p=>num(p.amount)>0); // drop empty ₹0 rows
+  S.payments.push({date:todayIso,mode:"",amount:m.balance});
+  renderRows();refresh();
+  const i=S.payments.length-1;goToField("py-m-"+i,"edit");
+  toast("Add the UTR from your bank app",`${fmt(m.balance)} is entered. Check it in your bank first, then press Send & close deal.`);
+}
 function loadUI(){if(SECS[0])openSec(SECS[0]);bindScalars();renderPlans();renderSvc();renderRows();refresh();if(typeof esignOnDeal==="function")esignOnDeal()}
 initAuth();
 })();
