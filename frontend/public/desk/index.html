@@ -885,11 +885,20 @@ body[data-view="edit"] #dealHead,body[data-view="agreement"] #dealHead,body[data
         <label class="f full"><span>Restaurant / outlet name</span><input type="text" id="s-outlet" data-k="sub.outlet" placeholder="e.g. Chai Point Corner, Patia"></label>
         <div class="full"><span class="hint" style="display:block;margin:0 0 6px">Plan</span><div class="plans p3" id="subPlans"></div></div>
         <div class="full"><span class="hint" style="display:block;margin:0 0 6px">Billing</span><div class="plans p2" id="subCycle"></div></div>
+        <label class="f"><span id="s-price-l">Plan fee (₹ per month)</span><input type="number" min="0" id="s-price" data-k="sub.price" data-num></label>
+        <label class="f"><span>Tables included</span><input type="number" min="1" max="500" id="s-tables" data-k="sub.tablesIncl" data-num></label>
         <label class="f"><span>Extra tables (paid)</span><input type="number" min="0" max="200" id="s-extra" data-k="sub.extra" data-num></label>
+        <label class="f"><span id="s-exrate-l">Price per extra table (₹/mo)</span><input type="number" min="0" id="s-exrate" data-k="sub.extraRate" data-num></label>
         <label class="f"><span>Period starts</span><input type="date" id="s-start" data-k="sub.start"></label>
         <label class="f"><span>Notice to stop (days)</span><input type="number" min="0" id="s-notice" data-k="sub.noticeDays" data-num></label>
         <label class="f"><span>Price lock (months)</span><input type="number" min="0" id="s-lock" data-k="sub.priceLockMonths" data-num></label>
-        <label class="f full" style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" id="s-setup" data-k="sub.setup" data-bool style="accent-color:var(--blue)"><span style="color:var(--text);font-size:13px" id="s-setup-l">One-time setup fee (first invoice only)</span></label>
+        <div class="full"><span class="hint" style="display:block;margin:6px 0 6px">One-time charges (this invoice only)</span></div>
+        <label class="f full" style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" id="s-setup" data-k="sub.setup" data-bool style="accent-color:var(--blue)"><span style="color:var(--text);font-size:13px" id="s-setup-l">One-time setup: menu entry, QR posters, staff training</span></label>
+        <label class="f"><span>Setup fee (₹)</span><input type="number" min="0" id="s-setupamt" data-k="sub.setupFee" data-num></label>
+        <label class="f"><span>Setup includes</span><input type="text" id="s-setupdesc" data-k="sub.setupDesc" placeholder="menu entry, QR posters, staff training"></label>
+        <label class="f"><span>Custom physical QR (qty)</span><input type="number" min="0" max="500" id="s-qrqty" data-k="sub.qrQty" data-num placeholder="0 = none"></label>
+        <label class="f"><span>Price per physical QR (₹)</span><input type="number" min="0" id="s-qrrate" data-k="sub.qrRate" data-num></label>
+        <label class="f full"><span>Physical QR type</span><input type="text" id="s-qrdesc" data-k="sub.qrDesc" placeholder="e.g. Acrylic table stand with printed QR, 4x6 in"></label>
         <label class="f full" style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" id="s-auto" data-k="sub.autoRenew" data-bool style="accent-color:var(--blue)"><span style="color:var(--text);font-size:13px">Renews every period until either side stops it</span></label>
         <div class="full"><p class="hint" id="subHint" style="margin:0 0 8px"></p><button class="btn" id="subNext" type="button">Make next period's invoice →</button></div>
       </div>
@@ -1031,7 +1040,29 @@ const SUB_PLANS={
   premium:{name:"Premium",month:1899,year:18990,tables:30,staff:"Unlimited staff logins",history:"Full order history",
     feats:["Everything in Standard","Push notifications for new orders","Five alert sounds, volume per device","Priority support on WhatsApp (same working day)","New features first as they are released"]}
 };
-const SUB_EXTRA={month:69,year:690},SUB_SETUP=1999;
+const SUB_EXTRA={month:69,year:690},SUB_SETUP=1999,SUB_QR_RATE=249;
+const SUB_SETUP_DESC="menu entry, QR posters, staff training",SUB_QR_DESC="Custom printed QR table stand";
+/* prices for one deal: the plan defaults, unless changed on this deal */
+function subRates(u){
+  const p=SUB_PLANS[u.plan]||SUB_PLANS.standard,yr=u.cycle==="yearly";
+  const def=(v,d)=>(v===undefined||v===null||v==="")?d:num(v);
+  return {p,yr,per:yr?"year":"month",short:yr?"yr":"mo",
+    price:def(u.price,yr?p.year:p.month),
+    tables:Math.max(1,Math.round(def(u.tablesIncl,p.tables))),
+    extra:Math.max(0,Math.round(num(u.extra))),
+    exRate:def(u.extraRate,yr?SUB_EXTRA.year:SUB_EXTRA.month),
+    setupFee:def(u.setupFee,SUB_SETUP),
+    setupDesc:(u.setupDesc||"").trim()||SUB_SETUP_DESC,
+    qrQty:Math.max(0,Math.round(num(u.qrQty))),
+    qrRate:def(u.qrRate,SUB_QR_RATE),
+    qrDesc:(u.qrDesc||"").trim()||SUB_QR_DESC};
+}
+/* picking a plan or billing cycle fills that plan's standard prices (edit them after) */
+function subDefaults(u,keepTables){
+  const p=SUB_PLANS[u.plan]||SUB_PLANS.standard,yr=u.cycle==="yearly";
+  u.price=yr?p.year:p.month;u.extraRate=yr?SUB_EXTRA.year:SUB_EXTRA.month;
+  if(!keepTables)u.tablesIncl=p.tables;
+}
 const PLANS={starter:{name:"Starter",days:14,label:"14 days"},growth:{name:"Growth",days:21,label:"21 days"},pro:{name:"Pro",days:30,label:"30 days"},express:{name:"Express",days:1,label:"24 hours"}};
 const SERVICES=["Custom design for every page","Responsive build, tested on real phones","On-page SEO: titles, meta tags, sitemap","Contact form and WhatsApp chat button","Google Analytics and Search Console setup","Domain and hosting connection","Content upload (text and images you supply)","Admin panel to edit content yourself","Speed optimisation and image compression","Social links and Google Maps embed"];
 const PROMISES=[["A reply within 24 hours","Every brief gets a real answer from a person, not an autoresponder."],["The price we quote is the price you pay","Fixed before we start. No surprise invoices at the end."],["A delivery date in writing","14, 21, or 30 days by plan, or 24 hours for an express build, agreed at kickoff."],["Tested on real phones","Every page is checked on actual devices before it goes live."]];
@@ -1077,7 +1108,8 @@ function blankSub(){
   const d=blankDeal();d.type="subscription";
   d.project={name:"Tap Thali subscription",plan:"growth",kickoff:todayIso,pages:0,revisions:0,supportDays:0,contentDays:3,feedbackDays:2,portfolio:false};
   d.services=[];
-  d.sub={plan:"standard",cycle:"monthly",extra:0,setup:true,start:todayIso,outlet:"",autoRenew:true,noticeDays:15,priceLockMonths:12,renewal:false};
+  d.sub={plan:"standard",cycle:"monthly",extra:0,setup:true,setupFee:SUB_SETUP,setupDesc:"",qrQty:0,qrRate:SUB_QR_RATE,qrDesc:"",start:todayIso,outlet:"",autoRenew:true,noticeDays:15,priceLockMonths:12,renewal:false};
+  subDefaults(d.sub);
   d.money={discount:0,gst:"none"};
   d.schedule=[{label:"Subscription fee, paid before the period starts",pct:100}];
   d.doc.agreementNo=d.doc.agreementNo.replace("VLX-AG-","VLX-MSA-");d.doc.dueDays=3;
@@ -1087,12 +1119,12 @@ function blankSub(){
 /* subscription deals: line items, project name and schedule always follow the plan */
 function syncSub(d){
   d=d||S;if(d.type!=="subscription"||!d.sub)return;
-  const u=d.sub,p=SUB_PLANS[u.plan]||SUB_PLANS.standard,yr=u.cycle==="yearly";
+  const u=d.sub,R=subRates(u),p=R.p,yr=R.yr;
   const end=periodEnd(u.start,u.cycle),per=`${nice(u.start)} – ${nice(end)}`;
-  const items=[{desc:`Tap Thali ${p.name} plan · ${yr?"yearly":"monthly"} (${per}) · ${p.tables} tables`,qty:1,rate:yr?p.year:p.month}];
-  const ex=Math.max(0,Math.round(num(u.extra)));
-  if(ex>0)items.push({desc:`Extra tables · ${yr?"yearly":"monthly"} (${per})`,qty:ex,rate:yr?SUB_EXTRA.year:SUB_EXTRA.month});
-  if(u.setup)items.push({desc:"One-time setup: menu entry, QR posters, staff training",qty:1,rate:SUB_SETUP});
+  const items=[{desc:`Tap Thali ${p.name} plan · ${yr?"yearly":"monthly"} (${per}) · ${R.tables} tables`,qty:1,rate:R.price}];
+  if(R.extra>0)items.push({desc:`Extra tables · ${yr?"yearly":"monthly"} (${per}) · ${fmt(R.exRate)} each`,qty:R.extra,rate:R.exRate});
+  if(u.setup)items.push({desc:`One-time setup: ${R.setupDesc}`,qty:1,rate:R.setupFee});
+  if(R.qrQty>0)items.push({desc:`One-time: ${R.qrDesc} (${fmt(R.qrRate)} each)`,qty:R.qrQty,rate:R.qrRate});
   d.items=items;
   const who=(u.outlet||(d.client&&d.client.business)||"").replace(/^Sample:\s*/,"").trim();
   d.project.name=`Tap Thali ${p.name}${who?" · "+who:""}`;
@@ -1298,10 +1330,11 @@ function renderAgreement(m){
 }
 /* Tap Thali: Veltix master services agreement + Schedule A (subscription). Same e-sign hooks as the project agreement. */
 function renderSubAgreement(m){
-  const u=S.sub,pl=SUB_PLANS[u.plan]||SUB_PLANS.standard,yr=u.cycle==="yearly",a=S.agency,c=S.client;
+  const u=S.sub,R=subRates(u),pl=R.p,yr=R.yr,a=S.agency,c=S.client;
   const biz=(c.business||"").replace(/^Sample:\s*/,""),outlet=u.outlet||biz||"the client's restaurant";
-  const end=periodEnd(u.start,u.cycle),price=yr?pl.year:pl.month,ex=Math.max(0,Math.round(num(u.extra)));
-  const exRate=yr?SUB_EXTRA.year:SUB_EXTRA.month,per=yr?"year":"month",limit=pl.tables+ex;
+  const end=periodEnd(u.start,u.cycle),price=R.price,ex=R.extra;
+  const exRate=R.exRate,per=R.per,limit=R.tables+ex;
+  const oneTime=(u.setup?R.setupFee:0)+R.qrQty*R.qrRate;
   let n=0;const N=()=>String(++n).padStart(2,"0");
   const CL=(t,body,sub)=>`<section class="ag-cl blk"><div class="ag-n">${N()}</div><div><h4>${t}${sub?`<em>${sub}</em>`:""}</h4>${body}</div></section>`;
   const T=(t,body)=>`<div class="ag-term blk"><h5><span>${N()}</span>${t}</h5>${body}</div>`;
@@ -1312,7 +1345,7 @@ function renderSubAgreement(m){
   <div class="ag-strip blk">
     <div><div class="ag-k">Plan</div><div class="ag-v">${pl.name} · ${yr?"Yearly":"Monthly"}</div></div>
     <div><div class="ag-k">Fee per ${per}</div><div class="ag-v">${fmt(price+ex*exRate)}</div></div>
-    <div><div class="ag-k">Tables</div><div class="ag-v">${limit}${ex?` (${pl.tables} + ${ex})`:""}</div></div>
+    <div><div class="ag-k">Tables</div><div class="ag-v">${limit}${ex?` (${R.tables} + ${ex})`:""}</div></div>
     <div><div class="ag-k">Starts</div><div class="ag-v">${nice(u.start)}</div></div>
   </div>
   ${agParties("Service provider","Client")}
@@ -1332,20 +1365,21 @@ function renderSubAgreement(m){
 
   <div class="blk"><div class="ag-kick" style="margin:18px 0 4px">Part 2 · Schedule A: Tap Thali subscription</div></div>
   ${CL("The service",`<p>Tap Thali is Veltix's QR ordering system for restaurants. Guests scan a QR code at the table (or the parcel QR), order from their phone without any app or signup, and the restaurant sees and manages every order live. It is provided as an online subscription for <b>${esc(outlet)}</b>${c.address?`, ${esc(c.address)}`:""}.</p>
-    <dl class="kv"><dt>Plan</dt><dd>${pl.name} · billed ${yr?"yearly":"monthly"}</dd><dt>Tables included</dt><dd>${pl.tables}${ex?`, plus ${ex} extra paid ${ex===1?"table":"tables"} (limit ${limit})`:""}</dd><dt>Logins</dt><dd>1 owner login + ${esc(pl.staff)}</dd><dt>History</dt><dd>${esc(pl.history)}</dd><dt>First period</dt><dd>${nice(u.start)} – ${nice(end)}</dd></dl>`)}
+    <dl class="kv"><dt>Plan</dt><dd>${pl.name} · billed ${yr?"yearly":"monthly"}</dd><dt>Tables included</dt><dd>${R.tables}${ex?`, plus ${ex} extra paid ${ex===1?"table":"tables"} at ${fmt(exRate)} each per ${per} (limit ${limit})`:""}</dd>${u.setup?`<dt>One-time setup</dt><dd>${esc(R.setupDesc)}</dd>`:""}${R.qrQty?`<dt>Physical QR</dt><dd>${R.qrQty} × ${esc(R.qrDesc)}, made and delivered by Veltix</dd>`:""}<dt>Logins</dt><dd>1 owner login + ${esc(pl.staff)}</dd><dt>History</dt><dd>${esc(pl.history)}</dd><dt>${u.renewal?"This period":"First period"}</dt><dd>${nice(u.start)} – ${nice(end)}</dd></dl>`)}
   ${CL("What the plan includes",`<div class="svc">${pl.feats.map(f=>`<div class="tick"><div class="box">${TICK}</div><div>${esc(f)}</div></div>`).join("")}</div>
     <p style="margin-top:10px">Veltix may add and improve features over time. A feature listed above will not be removed from the Client's plan during a paid period.</p>`)}
   ${CL("Fees",`<div class="tw"><table class="t"><thead><tr><th>Item</th><th class="r">Amount</th></tr></thead><tbody>
-      <tr><td>${pl.name} plan, per ${per}</td><td class="r">${fmt(price)}</td></tr>
-      <tr><td>Each extra table, per ${per}</td><td class="r">${fmt(exRate)}</td></tr>
-      ${u.setup?`<tr><td>One-time setup (menu entry, QR posters, staff training)</td><td class="r">${fmt(SUB_SETUP)}</td></tr>`:""}
+      <tr><td>${pl.name} plan (${R.tables} tables), per ${per}</td><td class="r">${fmt(price)}</td></tr>
+      ${ex?`<tr><td>Extra tables: ${ex} × ${fmt(exRate)}, per ${per}</td><td class="r">${fmt(ex*exRate)}</td></tr>`:`<tr><td>Each extra table, if added, per ${per}</td><td class="r">${fmt(exRate)}</td></tr>`}
+      ${u.setup?`<tr><td>One-time setup (${esc(R.setupDesc)})</td><td class="r">${fmt(R.setupFee)}</td></tr>`:""}
+      ${R.qrQty?`<tr><td>One-time: ${esc(R.qrDesc)}, ${R.qrQty} × ${fmt(R.qrRate)}</td><td class="r">${fmt(R.qrQty*R.qrRate)}</td></tr>`:""}
       <tr><td><b>This period, as invoiced</b>${m.tax?" incl. GST":""}</td><td class="r"><b>${fmt(m.total)}</b></td></tr>
     </tbody></table></div>
-    <p style="margin-top:10px">Each period is paid in advance, before it starts. ${num(u.priceLockMonths)>0?`The plan price stays the same for the first ${num(u.priceLockMonths)} months. After that, Veltix may change prices with at least 30 days' written notice, and the Client may stop before the new price applies.`:"Veltix may change prices with at least 30 days' written notice, and the Client may stop before the new price applies."}</p>`,"in advance")}
+    <p style="margin-top:10px">Each period is paid in advance, before it starts. The recurring fee is ${fmt(price+ex*exRate)} per ${per}${oneTime?`; the one-time charges of ${fmt(oneTime)} are billed on this invoice only`:""}. ${num(u.priceLockMonths)>0?`The plan price stays the same for the first ${num(u.priceLockMonths)} months. After that, Veltix may change prices with at least 30 days' written notice, and the Client may stop before the new price applies.`:"Veltix may change prices with at least 30 days' written notice, and the Client may stop before the new price applies."}</p>`,"in advance")}
   ${CL("Tables and changes",`<p>The Client can use up to ${limit} tables. More tables are added on request at ${fmt(exRate)} per table per ${per}, from the next invoice (or pro rata if added mid-period, as agreed on WhatsApp or email). The Client may move to a higher plan at any time; the difference for the rest of the period is invoiced then. A move to a lower plan applies from the next period.</p>`)}
   ${CL("Renewal, late payment and stopping",`<p>${u.autoRenew?`The subscription renews for the same period (${yr?"one year":"one month"}) each time, and Veltix sends the invoice for the next period before it starts.`:`The subscription runs for the period above and renews only when the Client pays the next invoice.`} The invoice is due within ${num(S.doc.dueDays)} days of issue.</p>
     <p>If a period is not paid, Veltix will remind the Client, and after a grace of 5 days may pause guest ordering until it is paid. The Client's data is never deleted because of a late payment.</p>
-    <p>Either side can stop the subscription with ${num(u.noticeDays)} days' notice on WhatsApp or email; it then ends at the end of the paid period. Fees already paid for a period that has started are not refunded${u.setup?", and the setup fee is not refundable once setup work has started":""}. Veltix may stop the service at once if it is used for anything unlawful or to harm others.</p>`)}
+    <p>Either side can stop the subscription with ${num(u.noticeDays)} days' notice on WhatsApp or email; it then ends at the end of the paid period. Fees already paid for a period that has started are not refunded${u.setup?", and the setup fee is not refundable once setup work has started":""}${R.qrQty?`. Physical QR codes are made to order and are not refundable once printed; they belong to the Client after payment, and a replacement for a lost or damaged one is charged at ${fmt(R.qrRate)} each`:""}. Veltix may stop the service at once if it is used for anything unlawful or to harm others.</p>`)}
   ${CL("Support and uptime",`<p>Veltix aims to keep Tap Thali available every day, with planned maintenance done late at night where possible. Support is by WhatsApp and phone on working days, 10 am to 8 pm${u.plan==="premium"?", with same-working-day replies on the Premium plan":""}. If guest ordering is down for more than 24 hours in a row because of Veltix, the Client gets a free credit for those days on the next invoice.</p>`)}
   ${CL("The Client's part",`<p>The Client keeps its menu, prices, tax settings, UPI ID and staff logins correct and private, checks every payment in its own bank or UPI app before marking a bill paid, and is responsible for the food, prices and taxes on its own bills to guests. Guest payments go directly to the Client; Veltix never holds the restaurant's money.</p>`)}
   ${CL("When the subscription ends",`<p>For 30 days after the end, the Client can ask for an export of its menu and order history (CSV/Excel), free of charge. After that Veltix may delete the Client's data, except records it must keep by law.</p>`)}
@@ -2473,17 +2507,24 @@ function applyType(){
   if(sub)renderSubUI();
 }
 function renderSubUI(){
-  if(!isSub())return;const u=S.sub,yr=u.cycle==="yearly";
-  $id("subPlans").innerHTML=Object.entries(SUB_PLANS).map(([k,p])=>`<button type="button" data-subplan="${k}" aria-pressed="${u.plan===k}"><b>${p.name}</b><small>${fmt(yr?p.year:p.month)}/${yr?"yr":"mo"} · ${p.tables} tables</small></button>`).join("");
+  if(!isSub())return;const u=S.sub;
+  /* older deals: show the prices they already use in the fields */
+  if(u.price===undefined||u.extraRate===undefined||u.tablesIncl===undefined||u.setupFee===undefined||u.qrRate===undefined){
+    const R0=subRates(u);u.price=R0.price;u.extraRate=R0.exRate;u.tablesIncl=R0.tables;u.setupFee=R0.setupFee;u.qrRate=R0.qrRate;if(u.qrQty===undefined)u.qrQty=0;bindScalars();
+  }
+  const yr=u.cycle==="yearly",R=subRates(u);
+  $id("subPlans").innerHTML=Object.entries(SUB_PLANS).map(([k,p])=>{const mine=u.plan===k;return `<button type="button" data-subplan="${k}" aria-pressed="${mine}"><b>${p.name}</b><small>${fmt(mine?R.price:(yr?p.year:p.month))}/${yr?"yr":"mo"} · ${mine?R.tables:p.tables} tables</small></button>`}).join("");
+  $id("s-price-l").textContent=`Plan fee (₹ per ${R.per})`;
+  $id("s-exrate-l").textContent=`Price per extra table (₹/${R.short})`;
   $id("subCycle").innerHTML=[["monthly","Monthly","Pay every month"],["yearly","Yearly","2 months free"]].map(([k,l,sm])=>`<button type="button" data-subcycle="${k}" aria-pressed="${u.cycle===k}"><b>${l}</b><small>${sm}</small></button>`).join("");
-  $id("s-setup-l").textContent=`One-time setup fee ${fmt(SUB_SETUP)} (menu, QR posters, staff training · first invoice only)`;
-  const end=periodEnd(u.start,u.cycle);
-  $id("subHint").textContent=(u.renewal?`Renewal under ${S.doc.agreementNo}. `:"")+`This invoice covers ${nice(u.start)} – ${nice(end)}. Extra table: ${fmt(yr?SUB_EXTRA.year:SUB_EXTRA.month)}/${yr?"yr":"mo"}.`;
+  $id("s-setup-l").textContent=`One-time setup ${fmt(R.setupFee)}: ${R.setupDesc}`;
+  const end=periodEnd(u.start,u.cycle),rec=R.price+R.extra*R.exRate,once=(u.setup?R.setupFee:0)+R.qrQty*R.qrRate;
+  $id("subHint").textContent=(u.renewal?`Renewal under ${S.doc.agreementNo}. `:"")+`This invoice covers ${nice(u.start)} – ${nice(end)}. Every ${R.per}: ${fmt(rec)}`+(once?` · one-time now: ${fmt(once)}`:"")+".";
   $id("subNext").disabled=!!S.sample;
 }
 $id("pane-edit").addEventListener("click",e=>{
-  const p=e.target.closest("[data-subplan]");if(p){S.sub.plan=p.dataset.subplan;renderSubUI();refresh();return}
-  const c=e.target.closest("[data-subcycle]");if(c){S.sub.cycle=c.dataset.subcycle;renderSubUI();refresh();return}
+  const p=e.target.closest("[data-subplan]");if(p){S.sub.plan=p.dataset.subplan;subDefaults(S.sub);bindScalars();renderSubUI();refresh();return}
+  const c=e.target.closest("[data-subcycle]");if(c){S.sub.cycle=c.dataset.subcycle;subDefaults(S.sub,true);bindScalars();renderSubUI();refresh();return}
 });
 /* next billing period: same client and master agreement, new invoice number, no setup fee */
 $id("subNext").onclick=()=>{
@@ -2491,7 +2532,7 @@ $id("subNext").onclick=()=>{
   const prev=JSON.parse(JSON.stringify(dealData(S))),no=nextNo();
   const start=addDays(periodEnd(prev.sub.start,prev.sub.cycle),1);
   const d={...prev,id:uid(),sample:false,payments:[],closed:null};
-  d.sub={...prev.sub,start,setup:false,renewal:true};
+  d.sub={...prev.sub,start,setup:false,qrQty:0,renewal:true};
   d.doc={...prev.doc,invoiceNo:no.inv,date:todayIso};
   syncSub(d);
   S=d;S.agency=AGENCY;loadUI();saveDealNow();updateDealState();setView("edit");
