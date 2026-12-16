@@ -97,6 +97,12 @@ select{appearance:none;-webkit-appearance:none;padding-right:32px;background-ima
 textarea{resize:vertical;min-height:72px}
 input[type=checkbox]{width:16px;height:16px;accent-color:var(--blue)}
 .plans{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.plans.p3{grid-template-columns:repeat(3,1fr)}.plans.p2{grid-template-columns:repeat(2,1fr)}
+.newmenu{position:absolute;right:0;top:calc(100% + 8px);z-index:60;min-width:270px;background:#15181C;border:1px solid var(--line-2);border-radius:14px;padding:6px;box-shadow:0 18px 40px rgba(0,0,0,.55)}
+.newmenu button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;text-align:left;border:0;background:transparent;color:var(--text);padding:10px 12px;border-radius:10px;cursor:pointer;font:inherit}
+.newmenu button:hover,.newmenu button:focus-visible{background:rgba(255,255,255,.06)}
+.newmenu b{font-family:var(--f-display);font-weight:600;font-size:14px}.newmenu small{font-size:12px;color:var(--muted)}
+.typechip{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:600;letter-spacing:.3px;background:rgba(255,118,34,.16);color:#FFB27A;vertical-align:middle}
 .plans button{border:1px solid var(--line);background:var(--raise);border-radius:var(--r-m);padding:11px 4px;cursor:pointer;text-align:center}
 .plans button:hover{border-color:var(--line-2)}
 .plans button b{display:block;font-family:var(--f-display);font-weight:600;font-size:14px}
@@ -797,7 +803,7 @@ body[data-view="edit"] #dealHead,body[data-view="agreement"] #dealHead,body[data
 </header>
 
 <section class="view" id="view-deals"><div class="wrapw">
-  <div class="dash-head"><div><p class="eyebrow2" id="dashDate"></p><h1 class="h1">Deals</h1><p class="dash-sub" id="dashSub"></p></div><button class="btn primary" id="newDealBtn" type="button"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New deal</span></button></div>
+  <div class="dash-head"><div><p class="eyebrow2" id="dashDate"></p><h1 class="h1">Deals</h1><p class="dash-sub" id="dashSub"></p></div><span style="position:relative;display:inline-flex"><button class="btn primary" id="newDealBtn" type="button" aria-haspopup="true" aria-expanded="false"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New deal</span></button><div class="newmenu" id="newMenu" hidden role="menu"><button type="button" role="menuitem" data-newtype="project"><b>Website project</b><small>One-time build · agreement, milestones, invoice</small></button><button type="button" role="menuitem" data-newtype="subscription"><b>Tap Thali subscription</b><small>Monthly or yearly · master agreement + schedule</small></button></div></span></div>
   <div class="stats" id="stats"></div>
   <div class="dealtools"><input type="search" id="dealSearch" placeholder="Search client, project or invoice" aria-label="Search deals">
     <select id="dealFilter" aria-label="Filter deals"><option value="all">All</option><option value="sign">To sign</option><option value="due">Unpaid</option><option value="part">Part paid</option><option value="closed">Closed</option></select>
@@ -873,7 +879,23 @@ body[data-view="edit"] #dealHead,body[data-view="agreement"] #dealHead,body[data
       </div>
     </div>
 
-    <div class="sec">
+    <div class="sec" id="sec-sub">
+      <h3>Tap Thali subscription</h3>
+      <div class="grid2">
+        <label class="f full"><span>Restaurant / outlet name</span><input type="text" id="s-outlet" data-k="sub.outlet" placeholder="e.g. Chai Point Corner, Patia"></label>
+        <div class="full"><span class="hint" style="display:block;margin:0 0 6px">Plan</span><div class="plans p3" id="subPlans"></div></div>
+        <div class="full"><span class="hint" style="display:block;margin:0 0 6px">Billing</span><div class="plans p2" id="subCycle"></div></div>
+        <label class="f"><span>Extra tables (paid)</span><input type="number" min="0" max="200" id="s-extra" data-k="sub.extra" data-num></label>
+        <label class="f"><span>Period starts</span><input type="date" id="s-start" data-k="sub.start"></label>
+        <label class="f"><span>Notice to stop (days)</span><input type="number" min="0" id="s-notice" data-k="sub.noticeDays" data-num></label>
+        <label class="f"><span>Price lock (months)</span><input type="number" min="0" id="s-lock" data-k="sub.priceLockMonths" data-num></label>
+        <label class="f full" style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" id="s-setup" data-k="sub.setup" data-bool style="accent-color:var(--blue)"><span style="color:var(--text);font-size:13px" id="s-setup-l">One-time setup fee (first invoice only)</span></label>
+        <label class="f full" style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" id="s-auto" data-k="sub.autoRenew" data-bool style="accent-color:var(--blue)"><span style="color:var(--text);font-size:13px">Renews every period until either side stops it</span></label>
+        <div class="full"><p class="hint" id="subHint" style="margin:0 0 8px"></p><button class="btn" id="subNext" type="button">Make next period's invoice →</button></div>
+      </div>
+    </div>
+
+    <div class="sec" id="sec-project">
       <h3>Project</h3>
       <div class="grid2">
         <label class="f full"><span>Project name</span><input type="text" id="p-name" data-k="project.name"></label>
@@ -887,7 +909,7 @@ body[data-view="edit"] #dealHead,body[data-view="agreement"] #dealHead,body[data
       </div>
     </div>
 
-    <div class="sec">
+    <div class="sec" id="sec-services">
       <h3>Services included</h3>
       <div class="checks" id="svcList"></div>
       <label class="f" style="margin-top:10px"><span>Add a custom service</span>
@@ -909,7 +931,7 @@ body[data-view="edit"] #dealHead,body[data-view="agreement"] #dealHead,body[data
       <div class="sum" id="sumBox"></div>
     </div>
 
-    <div class="sec">
+    <div class="sec" id="sec-ms">
       <h3>Payment schedule <button class="add" type="button" id="addMs">+ Milestone</button></h3>
       <div id="msRows"></div>
       <p class="hint" id="msHint"></p>
@@ -1000,6 +1022,16 @@ body[data-view="edit"] #dealHead,body[data-view="agreement"] #dealHead,body[data
 })();
 
 (function(){
+/* Tap Thali subscription (Veltix product). Prices match the Tap Thali admin defaults. */
+const SUB_PLANS={
+  basic:{name:"Basic",month:699,year:6990,tables:8,staff:"1 staff login",history:"30 days of order history",
+    feats:["QR ordering for every table (no app, no signup)","Live kitchen board: New, To pay, Preparing, Ready, Served","Order alerts and late-order warning","Cash / UPI marking and basic receipt","Table handover, shop and table on/off","Block a phone that left without paying","Today's sales","Works through short internet drops"]},
+  standard:{name:"Standard",month:1199,year:11990,tables:15,staff:"3 staff logins",history:"6 months of order history",
+    feats:["Everything in Basic","Parcel (takeaway) orders with daily tokens","Call-waiter button","GST tax invoice and premium receipt","Ratings and Google review link","Guest Wi-Fi card","Analytics and money received by Cash / UPI / Card","Festival coupons"]},
+  premium:{name:"Premium",month:1899,year:18990,tables:30,staff:"Unlimited staff logins",history:"Full order history",
+    feats:["Everything in Standard","Push notifications for new orders","Five alert sounds, volume per device","Priority support on WhatsApp (same working day)","New features first as they are released"]}
+};
+const SUB_EXTRA={month:69,year:690},SUB_SETUP=1999;
 const PLANS={starter:{name:"Starter",days:14,label:"14 days"},growth:{name:"Growth",days:21,label:"21 days"},pro:{name:"Pro",days:30,label:"30 days"},express:{name:"Express",days:1,label:"24 hours"}};
 const SERVICES=["Custom design for every page","Responsive build, tested on real phones","On-page SEO: titles, meta tags, sitemap","Contact form and WhatsApp chat button","Google Analytics and Search Console setup","Domain and hosting connection","Content upload (text and images you supply)","Admin panel to edit content yourself","Speed optimisation and image compression","Social links and Google Maps embed"];
 const PROMISES=[["A reply within 24 hours","Every brief gets a real answer from a person, not an autoresponder."],["The price we quote is the price you pay","Fixed before we start. No surprise invoices at the end."],["A delivery date in writing","14, 21, or 30 days by plan, or 24 hours for an express build, agreed at kickoff."],["Tested on real phones","Every page is checked on actual devices before it goes live."]];
@@ -1014,7 +1046,7 @@ const defaultAgency={owner:"Soumya",title:"Founder, Veltix",email:"veltixagency@
 let AGENCY=Object.assign({},defaultAgency,store("veltix-agency")||{});
 
 function uid(){try{return crypto.randomUUID()}catch(e){return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,c=>{const r=Math.random()*16|0;return (c==="x"?r:(r&3|8)).toString(16)})}}
-function nextNo(){const y=today.getFullYear();let c=0;DEALS.forEach(d=>{const m=((d.doc&&d.doc.agreementNo)||"").match(new RegExp(y+"-(\\d+)$"));if(m)c=Math.max(c,+m[1])});c++;return {n:c,ag:`VLX-AG-${today.getFullYear()}-${String(c).padStart(3,"0")}`,inv:`VLX-INV-${today.getFullYear()}-${String(c).padStart(3,"0")}`}}
+function nextNo(){const y=today.getFullYear();let c=0;[...DEALS,(()=>{try{return S&&!S.sample?S:null}catch(_){return null}})()].filter(Boolean).forEach(d=>{[d.doc&&d.doc.agreementNo,d.doc&&d.doc.invoiceNo].forEach(x=>{const m=String(x||"").match(new RegExp(y+"-(\\d+)$"));if(m)c=Math.max(c,+m[1])})});c++;return {n:c,ag:`VLX-AG-${today.getFullYear()}-${String(c).padStart(3,"0")}`,inv:`VLX-INV-${today.getFullYear()}-${String(c).padStart(3,"0")}`}}
 
 function sampleDeal(){
   const no=nextNo();
@@ -1035,6 +1067,43 @@ function blankDeal(){
   d.project.name="";d.items=[{desc:"Website build",qty:1,rate:0}];d.payments=[];d.services=SERVICES.map((s,i)=>({label:s,on:i<6}));
   d.doc.note="Thank you for choosing Veltix.";return d;
 }
+
+function periodEnd(start,cycle){
+  if(!start)return "";const t=new Date(start+"T00:00:00");
+  if(cycle==="yearly")t.setFullYear(t.getFullYear()+1);else t.setMonth(t.getMonth()+1);
+  t.setDate(t.getDate()-1);return iso(new Date(t.getTime()-t.getTimezoneOffset()*60000));
+}
+function blankSub(){
+  const d=blankDeal();d.type="subscription";
+  d.project={name:"Tap Thali subscription",plan:"growth",kickoff:todayIso,pages:0,revisions:0,supportDays:0,contentDays:3,feedbackDays:2,portfolio:false};
+  d.services=[];
+  d.sub={plan:"standard",cycle:"monthly",extra:0,setup:true,start:todayIso,outlet:"",autoRenew:true,noticeDays:15,priceLockMonths:12,renewal:false};
+  d.money={discount:0,gst:"none"};
+  d.schedule=[{label:"Subscription fee, paid before the period starts",pct:100}];
+  d.doc.agreementNo=d.doc.agreementNo.replace("VLX-AG-","VLX-MSA-");d.doc.dueDays=3;
+  d.doc.note="Thank you for choosing Tap Thali by Veltix. Your restaurant stays live as long as each period is paid on time.";
+  syncSub(d);return d;
+}
+/* subscription deals: line items, project name and schedule always follow the plan */
+function syncSub(d){
+  d=d||S;if(d.type!=="subscription"||!d.sub)return;
+  const u=d.sub,p=SUB_PLANS[u.plan]||SUB_PLANS.standard,yr=u.cycle==="yearly";
+  const end=periodEnd(u.start,u.cycle),per=`${nice(u.start)} – ${nice(end)}`;
+  const items=[{desc:`Tap Thali ${p.name} plan · ${yr?"yearly":"monthly"} (${per}) · ${p.tables} tables`,qty:1,rate:yr?p.year:p.month}];
+  const ex=Math.max(0,Math.round(num(u.extra)));
+  if(ex>0)items.push({desc:`Extra tables · ${yr?"yearly":"monthly"} (${per})`,qty:ex,rate:yr?SUB_EXTRA.year:SUB_EXTRA.month});
+  if(u.setup)items.push({desc:"One-time setup: menu entry, QR posters, staff training",qty:1,rate:SUB_SETUP});
+  d.items=items;
+  const who=(u.outlet||(d.client&&d.client.business)||"").replace(/^Sample:\s*/,"").trim();
+  d.project.name=`Tap Thali ${p.name}${who?" · "+who:""}`;
+  d.project.kickoff=u.start;
+  d.schedule=[{label:u.renewal?"Renewal fee, before the period starts":"Subscription fee, paid before the period starts",pct:100}];
+}
+function planLabel(d){d=d||S;
+  if(d.type==="subscription"&&d.sub){const p=SUB_PLANS[d.sub.plan]||SUB_PLANS.standard;return `Tap Thali ${p.name} · ${d.sub.cycle==="yearly"?"Yearly":"Monthly"}`}
+  const p=PLANS[d.project.plan]||PLANS.growth;return p.name+" · "+p.label;
+}
+const isSub=d=>(d||S).type==="subscription";
 
 let S=sampleDeal();S.agency=AGENCY;
 
@@ -1114,7 +1183,12 @@ document.getElementById("svcNew").addEventListener("keydown",e=>{
 });
 document.getElementById("svcNew").addEventListener("blur",e=>{if(e.target.value.trim()){S.services.push({label:e.target.value.trim(),on:true});e.target.value="";renderSvc();refresh()}});
 
+function renderSubItems(){
+  if(!isSub())return;
+  document.getElementById("itemRows").innerHTML=`<div class="hint" style="margin:0 0 6px">Lines follow the plan above. Change the plan, billing, extra tables or setup fee to change them.</div>`+S.items.map(it=>`<div class="mny-row" style="font-size:13px;padding:6px 0;border-bottom:1px solid var(--line)"><span>${esc(it.desc)}${num(it.qty)>1?` × ${num(it.qty)}`:""}</span><b>${fmt(num(it.qty)*num(it.rate))}</b></div>`).join("");
+}
 function renderRows(){
+  if(isSub()){renderSubItems()}else
   document.getElementById("itemRows").innerHTML=S.items.map((it,i)=>`<div class="row item">
     <input type="text" id="it-d-${i}" aria-label="Description" data-arr="items:${i}:desc" value="${esc(it.desc)}" placeholder="Description">
     <input type="number" id="it-q-${i}" aria-label="Qty" data-arr="items:${i}:qty" value="${it.qty}" min="0" title="Quantity">
@@ -1172,6 +1246,7 @@ function agParties(fromLbl,toLbl){
   </div>`;
 }
 function renderAgreement(m){
+  if(isSub())return renderSubAgreement(m);
   const p=PLANS[S.project.plan],pr=S.project,a=S.agency,c=S.client;
   const on=S.services.filter(s=>s.on);
   const ms=milestones(m);
@@ -1221,6 +1296,68 @@ function renderAgreement(m){
   <p class="ag-note blk">You can accept by signing online through the secure link from Veltix, or by signing and sending back this page. Replying "I agree" from ${c.email?esc(c.email):"your email"} or WhatsApp, or paying the advance, also counts as acceptance.</p>
   <div class="ag-foot blk"><span>veltix.in</span><span>${esc(S.doc.agreementNo)}</span><span>${esc(a.email)}</span></div>`;
 }
+/* Tap Thali: Veltix master services agreement + Schedule A (subscription). Same e-sign hooks as the project agreement. */
+function renderSubAgreement(m){
+  const u=S.sub,pl=SUB_PLANS[u.plan]||SUB_PLANS.standard,yr=u.cycle==="yearly",a=S.agency,c=S.client;
+  const biz=(c.business||"").replace(/^Sample:\s*/,""),outlet=u.outlet||biz||"the client's restaurant";
+  const end=periodEnd(u.start,u.cycle),price=yr?pl.year:pl.month,ex=Math.max(0,Math.round(num(u.extra)));
+  const exRate=yr?SUB_EXTRA.year:SUB_EXTRA.month,per=yr?"year":"month",limit=pl.tables+ex;
+  let n=0;const N=()=>String(++n).padStart(2,"0");
+  const CL=(t,body,sub)=>`<section class="ag-cl blk"><div class="ag-n">${N()}</div><div><h4>${t}${sub?`<em>${sub}</em>`:""}</h4>${body}</div></section>`;
+  const T=(t,body)=>`<div class="ag-term blk"><h5><span>${N()}</span>${t}</h5>${body}</div>`;
+  const jur=esc(a.jurisdiction||"Bhubaneswar, Odisha");
+  document.getElementById("doc-agreement").innerHTML=`
+  ${AG_HEAD("Master services agreement",S.doc.agreementNo)}
+  <div class="blk"><div class="ag-kick">Issued ${nice(S.doc.date)} · Schedule A: Tap Thali subscription</div><h1 class="ag-title">Tap Thali for ${esc(outlet)}</h1></div>
+  <div class="ag-strip blk">
+    <div><div class="ag-k">Plan</div><div class="ag-v">${pl.name} · ${yr?"Yearly":"Monthly"}</div></div>
+    <div><div class="ag-k">Fee per ${per}</div><div class="ag-v">${fmt(price+ex*exRate)}</div></div>
+    <div><div class="ag-k">Tables</div><div class="ag-v">${limit}${ex?` (${pl.tables} + ${ex})`:""}</div></div>
+    <div><div class="ag-k">Starts</div><div class="ag-v">${nice(u.start)}</div></div>
+  </div>
+  ${agParties("Service provider","Client")}
+
+  <div class="blk"><div class="ag-kick" style="margin:14px 0 4px">Part 1 · Master terms (apply to every Veltix service)</div></div>
+  ${CL("How this agreement works",`<p>This master services agreement ("Agreement") sets the general terms for any service Veltix provides to the Client. Each service is described in its own schedule. This document includes <b>Schedule A: Tap Thali subscription</b>. Website projects and other services are added through their own project agreement or schedule, and do not change this one.</p><p>If a schedule and these master terms disagree, the schedule wins for that service.</p>`)}
+  <div class="ag-terms">
+    ${T("Payments and taxes",`<p>Fees are in Indian Rupees and are paid by UPI or bank transfer to the details on the invoice. GST is charged only where it is shown on the invoice. If the Client deducts TDS, it will send the TDS certificate (Form 16A) so Veltix can claim the credit.</p>`)}
+    ${T("Confidentiality",`<p>Each side keeps private anything it learns about the other's business, customers, prices or logins, and uses it only for this Agreement. This continues after the Agreement ends.</p>`)}
+    ${T("Data protection",`<p>The Client owns its business data (menu, orders, bills, customer phone numbers and feedback). Veltix processes it only to run the service, keeps it on secure cloud servers with access limited by login, and does not sell or share it with anyone except the service providers needed to run Tap Thali (such as hosting and database providers). Both sides follow the Digital Personal Data Protection Act, 2023 and the Information Technology Act, 2000 as they apply. The Client is responsible for telling its own customers what it collects at the table.</p>`)}
+    ${T("Intellectual property",`<p>Tap Thali, its software, design and name belong to Veltix. The Client gets the right to use it for its own restaurant(s) while the subscription is paid. The Client keeps all rights in its own menu, photos, logo and data. Veltix may say that the Client uses Tap Thali, without sharing any data, unless the Client asks it not to in writing.</p>`)}
+    ${T("Limits of responsibility",`<p>Veltix runs the service carefully, but cannot promise it will never have an error or downtime caused by the internet, phones, cloud providers or events outside its reasonable control. Each side's total liability under this Agreement in any 12 months is limited to the fees paid in those 12 months, and neither side is liable for indirect losses such as lost profit. Nothing here limits liability that the law does not allow to be limited.</p>`)}
+    ${T("Signing electronically",`<p>Both sides agree this Agreement can be accepted and signed electronically, including through the secure signing link sent by Veltix. An electronic signature has the same effect as a handwritten one, and a contract formed this way is valid under Section 10A of the Information Technology Act, 2000. The signing record (name, email, date and time, IP address and device) may be used as evidence.</p>`)}
+    ${T("Disputes and governing law",`<p>This Agreement is governed by the laws of India. Both sides will first try to settle any disagreement by talking in good faith for 30 days. If that does not work, the courts at ${jur} have exclusive jurisdiction.</p>`)}
+    ${T("The whole agreement",`<p>This Agreement with its schedules and invoices is the full agreement between the sides and replaces anything said before. A change counts only when both sides agree in writing (email or WhatsApp is fine). If any part is found unenforceable, the rest still applies.</p>`)}
+  </div>
+
+  <div class="blk"><div class="ag-kick" style="margin:18px 0 4px">Part 2 · Schedule A: Tap Thali subscription</div></div>
+  ${CL("The service",`<p>Tap Thali is Veltix's QR ordering system for restaurants. Guests scan a QR code at the table (or the parcel QR), order from their phone without any app or signup, and the restaurant sees and manages every order live. It is provided as an online subscription for <b>${esc(outlet)}</b>${c.address?`, ${esc(c.address)}`:""}.</p>
+    <dl class="kv"><dt>Plan</dt><dd>${pl.name} · billed ${yr?"yearly":"monthly"}</dd><dt>Tables included</dt><dd>${pl.tables}${ex?`, plus ${ex} extra paid ${ex===1?"table":"tables"} (limit ${limit})`:""}</dd><dt>Logins</dt><dd>1 owner login + ${esc(pl.staff)}</dd><dt>History</dt><dd>${esc(pl.history)}</dd><dt>First period</dt><dd>${nice(u.start)} – ${nice(end)}</dd></dl>`)}
+  ${CL("What the plan includes",`<div class="svc">${pl.feats.map(f=>`<div class="tick"><div class="box">${TICK}</div><div>${esc(f)}</div></div>`).join("")}</div>
+    <p style="margin-top:10px">Veltix may add and improve features over time. A feature listed above will not be removed from the Client's plan during a paid period.</p>`)}
+  ${CL("Fees",`<div class="tw"><table class="t"><thead><tr><th>Item</th><th class="r">Amount</th></tr></thead><tbody>
+      <tr><td>${pl.name} plan, per ${per}</td><td class="r">${fmt(price)}</td></tr>
+      <tr><td>Each extra table, per ${per}</td><td class="r">${fmt(exRate)}</td></tr>
+      ${u.setup?`<tr><td>One-time setup (menu entry, QR posters, staff training)</td><td class="r">${fmt(SUB_SETUP)}</td></tr>`:""}
+      <tr><td><b>This period, as invoiced</b>${m.tax?" incl. GST":""}</td><td class="r"><b>${fmt(m.total)}</b></td></tr>
+    </tbody></table></div>
+    <p style="margin-top:10px">Each period is paid in advance, before it starts. ${num(u.priceLockMonths)>0?`The plan price stays the same for the first ${num(u.priceLockMonths)} months. After that, Veltix may change prices with at least 30 days' written notice, and the Client may stop before the new price applies.`:"Veltix may change prices with at least 30 days' written notice, and the Client may stop before the new price applies."}</p>`,"in advance")}
+  ${CL("Tables and changes",`<p>The Client can use up to ${limit} tables. More tables are added on request at ${fmt(exRate)} per table per ${per}, from the next invoice (or pro rata if added mid-period, as agreed on WhatsApp or email). The Client may move to a higher plan at any time; the difference for the rest of the period is invoiced then. A move to a lower plan applies from the next period.</p>`)}
+  ${CL("Renewal, late payment and stopping",`<p>${u.autoRenew?`The subscription renews for the same period (${yr?"one year":"one month"}) each time, and Veltix sends the invoice for the next period before it starts.`:`The subscription runs for the period above and renews only when the Client pays the next invoice.`} The invoice is due within ${num(S.doc.dueDays)} days of issue.</p>
+    <p>If a period is not paid, Veltix will remind the Client, and after a grace of 5 days may pause guest ordering until it is paid. The Client's data is never deleted because of a late payment.</p>
+    <p>Either side can stop the subscription with ${num(u.noticeDays)} days' notice on WhatsApp or email; it then ends at the end of the paid period. Fees already paid for a period that has started are not refunded${u.setup?", and the setup fee is not refundable once setup work has started":""}. Veltix may stop the service at once if it is used for anything unlawful or to harm others.</p>`)}
+  ${CL("Support and uptime",`<p>Veltix aims to keep Tap Thali available every day, with planned maintenance done late at night where possible. Support is by WhatsApp and phone on working days, 10 am to 8 pm${u.plan==="premium"?", with same-working-day replies on the Premium plan":""}. If guest ordering is down for more than 24 hours in a row because of Veltix, the Client gets a free credit for those days on the next invoice.</p>`)}
+  ${CL("The Client's part",`<p>The Client keeps its menu, prices, tax settings, UPI ID and staff logins correct and private, checks every payment in its own bank or UPI app before marking a bill paid, and is responsible for the food, prices and taxes on its own bills to guests. Guest payments go directly to the Client; Veltix never holds the restaurant's money.</p>`)}
+  ${CL("When the subscription ends",`<p>For 30 days after the end, the Client can ask for an export of its menu and order history (CSV/Excel), free of charge. After that Veltix may delete the Client's data, except records it must keep by law.</p>`)}
+
+  <div class="ag-sign blk">
+    <div><div class="ag-k">For Veltix</div><div class="sig-name"><img src="${SIG}" alt="Veltix signature"></div><div class="ag-sline"><div class="ag-sname">${esc(a.owner)}${a.title?", "+esc(a.title):""}</div><div class="ag-sdate">Signed · ${nice(S.doc.date)}</div></div></div>
+    <div class="stampwrap"><div class="ag-k">For the client</div><div class="sig-blank" data-client-sig></div><div class="ag-sline" data-client-line><div class="ag-sname">${esc(c.name||"Client")}${biz?", "+esc(biz):""}</div><div class="ag-sdate">Signature · date</div></div></div>
+    <div class="ag-seal">VELTIX<br>IN<br>WRITING</div>
+  </div>
+  <p class="ag-note blk">You can accept by signing online through the secure link from Veltix, or by signing and sending back this page. Paying the first invoice also counts as acceptance of these terms.</p>
+  <div class="ag-foot blk"><span>veltix.in</span><span>${esc(S.doc.agreementNo)}</span><span>${esc(a.email)}</span></div>`;
+}
 function renderInvoice(m){
   const a=S.agency,due=addDays(S.doc.date,num(S.doc.dueDays));
   const state=m.total>0&&m.balance===0?"ok":m.paid>0?"part":"due";
@@ -1240,10 +1377,10 @@ function renderInvoice(m){
     <div><div class="ag-k">Issued</div><div class="ag-v">${nice(S.doc.date)}</div></div>
     <div><div class="ag-k">${state==="ok"?"Paid on":"Due by"}</div><div class="ag-v">${state==="ok"&&lastPay?nice(lastPay):nice(due)}</div></div>
     <div><div class="ag-k">Agreement</div><div class="ag-v">${esc(S.doc.agreementNo)}</div></div>
-    <div><div class="ag-k">Plan</div><div class="ag-v">${PLANS[S.project.plan].name} · ${PLANS[S.project.plan].label}</div></div>
+    <div><div class="ag-k">${isSub()?"Service period":"Plan"}</div><div class="ag-v">${isSub()?nice(S.sub.start)+" – "+nice(periodEnd(S.sub.start,S.sub.cycle)):planLabel()}</div></div>
   </div>
   ${agParties("Billed by","Billed to")}
-  <div class="clause blk" style="border-bottom:0"><div class="lbl">${esc(S.project.name||"Project")}</div>
+  <div class="clause blk" style="border-bottom:0"><div class="lbl">${isSub()?esc(planLabel()+((S.sub.outlet||S.client.business)?" · "+(S.sub.outlet||S.client.business):"")):esc(S.project.name||"Project")}</div>
     <div class="tw"><table class="t"><thead><tr><th>Description</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr></thead><tbody>${rows}</tbody></table></div>
     <div class="totals"><span>Subtotal</span><span>${fmt(m.sub)}</span>${m.disc?`<span>Discount</span><span>−${fmt(m.disc)}</span>`:""}${tax}<span class="grand">Total</span><span class="grand">${fmt(m.total)}</span></div>
     <div class="words" style="text-align:right">${rupeeWords(m.total)}</div>
@@ -1270,7 +1407,7 @@ function renderSum(m){
   h.textContent=pct===100?"Milestones add up to 100%.":`Milestones add up to ${pct}%. Make them total 100%.`;h.className="hint"+(pct===100?"":" bad");
   document.getElementById("sampleNote").hidden=!S.sample;
 }
-let rq=0,st=0;function refresh(){if(rq)return;rq=requestAnimationFrame(()=>{rq=0;const m=calc();renderAgreement(m);applySignedView();renderInvoice(m);renderSum(m);if(typeof renderWorkspace==="function")renderWorkspace(m);clearTimeout(st);st=setTimeout(saveDraft,300)})}
+let rq=0,st=0;function refresh(){if(rq)return;rq=requestAnimationFrame(()=>{rq=0;if(isSub()){syncSub();renderSubItems();if(typeof renderSubUI==="function")renderSubUI()}const m=calc();renderAgreement(m);applySignedView();renderInvoice(m);renderSum(m);if(typeof renderWorkspace==="function")renderWorkspace(m);clearTimeout(st);st=setTimeout(saveDraft,300)})}
 
 /* ---------- tabs ---------- */
 function setView(v){const changed=document.body.dataset.view!==v;document.body.dataset.view=v;
@@ -1401,8 +1538,8 @@ function openDeal(id){
   S=JSON.parse(JSON.stringify(d));S.id=id;S.sample=false;S.agency=AGENCY;
   loadUI();updateDealState();setView(innerWidth>=1000?"agreement":"edit");
 }
-function newDeal(){
-  S=blankDeal();S.agency=AGENCY;S.doc.date=todayIso;S.project.kickoff=todayIso;
+function newDeal(type){
+  S=type==="subscription"?blankSub():blankDeal();S.agency=AGENCY;S.doc.date=todayIso;S.project.kickoff=todayIso;
   loadUI();saveDealNow();updateDealState();setView("edit");
   setTimeout(()=>{const c=$id("c-name");if(c)c.focus()},350);
 }
@@ -1427,7 +1564,7 @@ function stageOf(d){
   if(d.closed)return "closed";
   const m=calc(d);if(m.total>0&&m.balance<=0)return "paid";
   const r=typeof latestReq==="function"?latestReq(d.id):null,st=reqState(r);
-  if(st==="signed")return "signed";
+  if(st==="signed"||(d.sub&&d.sub.renewal))return "signed";
   if(r&&["sent","viewed","changes"].includes(st))return "sent";
   return "draft";
 }
@@ -1440,7 +1577,7 @@ function nextFor(d){
   const m=calc(d),r=latestReq(d.id),st=reqState(r);
   if(d.closed)return d.closed.link?{act:"docs",label:"View documents"}:{act:"open",label:"Open deal"};
   if(!m.total)return {act:"open",label:"Finish deal"};
-  if(SIGNREQS&&st!=="signed")return {act:"sign",label:r&&["sent","viewed"].includes(st)?"Remind to sign":"Send to sign",cls:"wa"};
+  if(SIGNREQS&&st!=="signed"&&!(d.sub&&d.sub.renewal))return {act:"sign",label:r&&["sent","viewed"].includes(st)?"Remind to sign":"Send to sign",cls:"wa"};
   if(m.balance>0){const q=nextReqFor(d);return {act:"pay",label:"Request "+fmt(q.amt),cls:"pay"}}
   return {act:"final",label:"Close deal",cls:"wa"};
 }
@@ -1497,7 +1634,7 @@ function renderDashboard(){
     const sub=d.closed?`<div class="amt-s" style="color:#A9C6FF">Closed ${nice(d.closed.at)}</div>`:m.total?(m.balance>0?`<div class="amt-s" style="color:var(--warn)">${fmt(m.balance)} due</div>`:`<div class="amt-s" style="color:var(--ok)">Fully paid</div>`):`<div class="amt-s" style="color:var(--faint)">Draft</div>`;
     const nx=nextFor(d);
     return `<tr>
-      <td><button class="open" type="button" data-open="${esc(d.id)}">${mono(name,sg==="closed"?"closed":st[0])}<span style="min-width:0"><span class="nm">${esc(name)}</span><span class="mt">${esc(meta)}</span></span></button></td>
+      <td><button class="open" type="button" data-open="${esc(d.id)}">${mono(name,sg==="closed"?"closed":st[0])}<span style="min-width:0"><span class="nm">${esc(name)}${d.type==="subscription"?'<span class="typechip">TAP THALI</span>':""}</span><span class="mt">${esc(meta)}</span></span></button></td>
       <td>${signChip(d.id)}</td>
       <td>${bar}</td>
       <td class="r"><div class="amt">${fmt(m.total)}</div>${sub}</td>
@@ -1509,13 +1646,17 @@ function renderDashboard(){
 $id("view-deals").addEventListener("click",e=>{
   const o=e.target.closest("[data-open]");if(o){openDeal(o.dataset.open);return}
   const nb=e.target.closest("[data-next]");if(nb){runNext(nb.dataset.next,nb.dataset.nact);return}
-  const a=e.target.closest("[data-act]");if(a){a.dataset.act==="new"?newDeal():sampleOpen();return}
+  const a=e.target.closest("[data-act]");if(a){a.dataset.act==="new"?openNewMenu():sampleOpen();return}
   const del=e.target.closest("[data-del]");if(!del)return;
   if(del.classList.contains("arm")){deleteDeal(del.dataset.del);return}
   del.classList.add("arm");del.textContent="Delete?";
   setTimeout(()=>{if(del.isConnected&&del.classList.contains("arm"))renderDashboard()},3000);
 });
-$id("newDealBtn").onclick=newDeal;
+function openNewMenu(){const mnu=$id("newMenu"),b=$id("newDealBtn");const open=mnu.hidden;mnu.hidden=!open;b.setAttribute("aria-expanded",String(open));if(open){b.scrollIntoView({block:"nearest"});const f=mnu.querySelector("button");if(f)f.focus()}}
+$id("newDealBtn").onclick=e=>{e.stopPropagation();openNewMenu()};
+$id("newMenu").addEventListener("click",e=>{const b=e.target.closest("[data-newtype]");if(!b)return;$id("newMenu").hidden=true;$id("newDealBtn").setAttribute("aria-expanded","false");newDeal(b.dataset.newtype)});
+document.addEventListener("click",e=>{const mnu=$id("newMenu");if(!mnu.hidden&&!e.target.closest("#newMenu,#newDealBtn")){mnu.hidden=true;$id("newDealBtn").setAttribute("aria-expanded","false")}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$id("newMenu").hidden){$id("newMenu").hidden=true;$id("newDealBtn").focus()}});
 $id("backDeals").onclick=()=>setView("deals");
 $id("dealSearch").addEventListener("input",renderDashboard);
 $id("dealFilter").addEventListener("change",renderDashboard);
@@ -2215,6 +2356,7 @@ closeWa=function(){}; // the WhatsApp panel now lives in the side rail and stays
 waPanel.style.animation="none";
 const SEC_SUM=[
   ()=>[S.client.name,(S.client.business||"").replace(/^Sample:\s*/,""),S.client.phone].filter(Boolean).join(" · ")||"Add the client",
+  ()=>isSub()?[planLabel(),S.sub.extra?`+${S.sub.extra} tables`:"",nice(S.sub.start)].filter(Boolean).join(" · "):"",
   ()=>[S.project.name||"No name yet",PLANS[S.project.plan].name+" · "+PLANS[S.project.plan].label,S.project.pages+" pages"].join(" · "),
   ()=>{const n=S.services.filter(x=>x.on).length;return n+(n===1?" service":" services")+" included"},
   ()=>{const m=calc();return m.total?fmt(m.total)+(m.tax?" incl. GST":""):"Add the price"},
@@ -2262,8 +2404,8 @@ function wsSteps(m){
   const noSign=SIGNREQS===null&&!S.sample;
   const steps=[
     ["Deal details",!!((S.client.name||"").trim()&&m.total),m.total?fmt(m.total):"Client and price"],
-    ["Sent to sign",!!r,r?VXSign.istDate(r.created_at):noSign?"E-sign not set up":"Not sent yet"],
-    ["Signed",signed,signed?r.signer_name:r?{viewed:"Opened, not signed",sent:"Not opened yet",changes:"Changes asked",declined:"Declined",expired:"Link expired"}[st]||"Waiting":"After sending"],
+    ["Sent to sign",!!r||!!(S.sub&&S.sub.renewal),S.sub&&S.sub.renewal?"Renewal · no new signature":r?VXSign.istDate(r.created_at):noSign?"E-sign not set up":"Not sent yet"],
+    ["Signed",signed||!!(S.sub&&S.sub.renewal),S.sub&&S.sub.renewal?"Under "+S.doc.agreementNo:signed?r.signer_name:r?{viewed:"Opened, not signed",sent:"Not opened yet",changes:"Changes asked",declined:"Declined",expired:"Link expired"}[st]||"Waiting":"After sending"],
     ["Paid",m.total>0&&m.balance<=0,m.total?(p>=100?"Paid in full":p+"% paid"):"—"],
     ["Closed",!!S.closed,S.closed?nice(S.closed.at):"Final documents"]
   ];
@@ -2323,7 +2465,39 @@ function recordBalance(){
   const i=S.payments.length-1;goToField("py-m-"+i,"edit");
   toast("Add the UTR from your bank app",`${fmt(m.balance)} is entered. Check it in your bank first, then press Send & close deal.`);
 }
-function loadUI(){if(SECS[0])openSec(SECS[0]);bindScalars();renderPlans();renderSvc();renderRows();refresh();if(typeof esignOnDeal==="function")esignOnDeal()}
+function applyType(){
+  const sub=isSub();
+  $id("sec-sub").hidden=!sub;["sec-project","sec-services","sec-ms"].forEach(id=>{$id(id).hidden=sub});
+  $id("addItem").hidden=sub;
+  const port=$id("d-port");if(port)port.closest("label").hidden=sub;
+  if(sub)renderSubUI();
+}
+function renderSubUI(){
+  if(!isSub())return;const u=S.sub,yr=u.cycle==="yearly";
+  $id("subPlans").innerHTML=Object.entries(SUB_PLANS).map(([k,p])=>`<button type="button" data-subplan="${k}" aria-pressed="${u.plan===k}"><b>${p.name}</b><small>${fmt(yr?p.year:p.month)}/${yr?"yr":"mo"} · ${p.tables} tables</small></button>`).join("");
+  $id("subCycle").innerHTML=[["monthly","Monthly","Pay every month"],["yearly","Yearly","2 months free"]].map(([k,l,sm])=>`<button type="button" data-subcycle="${k}" aria-pressed="${u.cycle===k}"><b>${l}</b><small>${sm}</small></button>`).join("");
+  $id("s-setup-l").textContent=`One-time setup fee ${fmt(SUB_SETUP)} (menu, QR posters, staff training · first invoice only)`;
+  const end=periodEnd(u.start,u.cycle);
+  $id("subHint").textContent=(u.renewal?`Renewal under ${S.doc.agreementNo}. `:"")+`This invoice covers ${nice(u.start)} – ${nice(end)}. Extra table: ${fmt(yr?SUB_EXTRA.year:SUB_EXTRA.month)}/${yr?"yr":"mo"}.`;
+  $id("subNext").disabled=!!S.sample;
+}
+$id("pane-edit").addEventListener("click",e=>{
+  const p=e.target.closest("[data-subplan]");if(p){S.sub.plan=p.dataset.subplan;renderSubUI();refresh();return}
+  const c=e.target.closest("[data-subcycle]");if(c){S.sub.cycle=c.dataset.subcycle;renderSubUI();refresh();return}
+});
+/* next billing period: same client and master agreement, new invoice number, no setup fee */
+$id("subNext").onclick=()=>{
+  if(!isSub()||S.sample)return;
+  const prev=JSON.parse(JSON.stringify(dealData(S))),no=nextNo();
+  const start=addDays(periodEnd(prev.sub.start,prev.sub.cycle),1);
+  const d={...prev,id:uid(),sample:false,payments:[],closed:null};
+  d.sub={...prev.sub,start,setup:false,renewal:true};
+  d.doc={...prev.doc,invoiceNo:no.inv,date:todayIso};
+  syncSub(d);
+  S=d;S.agency=AGENCY;loadUI();saveDealNow();updateDealState();setView("edit");
+  toast("Next period's invoice is ready",`${nice(start)} onwards · ${S.doc.invoiceNo}. Send the payment link when it's due.`);
+};
+function loadUI(){applyType();if(SECS[0])openSec(SECS[0]);bindScalars();renderPlans();renderSvc();renderRows();refresh();if(typeof esignOnDeal==="function")esignOnDeal()}
 initAuth();
 })();
 </script>
