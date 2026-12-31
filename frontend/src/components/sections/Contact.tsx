@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { ArrowLeft, ArrowRight, ArrowUpRight, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, QrCode, Repeat, X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import SectionHeading from "@/components/SectionHeading";
 import { AGENCY_EMAIL, AVAILABILITY, PLAN_EVENT } from "@/lib/site";
@@ -10,7 +10,7 @@ import { AGENCY_EMAIL, AVAILABILITY, PLAN_EVENT } from "@/lib/site";
 const API_BASE_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8080";
 
 // ---------------------------------------------------------------------------
-// Data sent to the backend — same five fields and values as before
+// Data sent to the backend. business and tables are only used for product demos.
 // ---------------------------------------------------------------------------
 interface FormData {
   name: string;
@@ -18,8 +18,10 @@ interface FormData {
   project: string;
   budget: string;
   message: string;
+  business: string;
+  tables: string;
 }
-const EMPTY_FORM: FormData = { name: "", email: "", project: "", budget: "", message: "" };
+const EMPTY_FORM: FormData = { name: "", email: "", project: "", budget: "", message: "", business: "", tables: "" };
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // `value` is what the backend receives (unchanged); `label` is what people see.
@@ -30,6 +32,15 @@ const PROJECT_TYPES = [
   { value: "E-Commerce", label: "Online store", image: "/services/e-commerce.webp" },
   { value: "Other", label: "Something else", image: "" },
 ];
+// Veltix's own products. Picking one asks for the cafe instead of a budget.
+const PRODUCTS = [
+  { value: "Tap Thali demo", label: "Tap Thali demo", detail: "QR ordering for your tables", icon: QrCode },
+  { value: "Repeat customers (early access)", label: "Repeat customers", detail: "Early access", icon: Repeat },
+];
+const isProduct = (project: string) => PRODUCTS.some((p) => p.value === project);
+const PRODUCT_BUDGET = "Product demo"; // the backend needs a budget value
+const NO_NOTES = "No extra notes from the visitor.";
+const TABLE_OPTIONS = ["1 to 8", "9 to 15", "16 to 30", "More than 30"];
 const BUDGET_OPTIONS = [
   { value: "₹10,000 – ₹25,000", label: "₹10k–25k" },
   { value: "₹25,000 – ₹50,000", label: "₹25k–50k" },
@@ -129,6 +140,7 @@ export default function Contact() {
   const [plan, setPlan] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
+  const product = isProduct(form.project);
   const inputRef = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
 
   // Pricing buttons tell us which plan the visitor picked.
@@ -142,9 +154,9 @@ export default function Contact() {
   useEffect(() => {
     setError("");
     setCustomBudget(false);
-    const keys: (keyof FormData | null)[] = ["name", null, null, "email", "message", null];
+    const keys: (keyof FormData | null)[] = ["name", null, product ? "business" : null, "email", "message", null];
     const k = keys[step];
-    setDraft(k ? form[k] : "");
+    setDraft(k && form[k] !== NO_NOTES ? form[k] : "");
     // Focus only after the visitor has started, so the page doesn't jump on load.
     if (step > 0) setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 350);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -167,6 +179,7 @@ export default function Contact() {
       return save("email", v);
     }
     if (step === 4) {
+      if (product && !v) return save("message", NO_NOTES);
       if (v.length < 20) return setError(`A little more, please: at least 20 characters (${v.length}/20).`);
       return save("message", v);
     }
@@ -176,24 +189,39 @@ export default function Contact() {
     }
   };
 
+  // Product demos: the cafe's name plus a tap on how many tables it has.
+  const saveCafe = (tables: string) => {
+    const business = draft.trim();
+    if (!business) return setError("What's your cafe or restaurant called?");
+    setForm((prev) => ({ ...prev, business, tables, budget: PRODUCT_BUDGET }));
+    setStep(3);
+  };
+
+  const pickProject = (project: string) => {
+    if (isProduct(project)) setPlan(""); // website plans don't apply here
+    if (isProduct(project) !== product) {
+      setForm((prev) => ({ ...prev, budget: "", business: "", tables: "" }));
+    }
+    save("project", project);
+  };
+
   const QUESTIONS = [
     "What should we call you?",
     `Nice to meet you, ${firstName(form.name)}. What are we building?`,
-    "What's your budget?",
+    product ? "Tell us about your cafe." : "What's your budget?",
     "Where should we reply?",
-    "Tell us about the project.",
+    product ? "Anything we should know?" : "Tell us about the project.",
     "Ready to send?",
   ];
-  const HISTORY_Q = ["Name", "Project", "Budget", "Email", "Idea"];
+  const HISTORY_Q = ["Name", "Project", product ? "Cafe" : "Budget", "Email", "Idea"];
   const historyA = [
     form.name,
-    labelFor(PROJECT_TYPES, form.project),
-    labelFor(BUDGET_OPTIONS, form.budget),
+    labelFor([...PROJECT_TYPES, ...PRODUCTS], form.project),
+    product ? shorten(form.business) : labelFor(BUDGET_OPTIONS, form.budget),
     form.email,
-    shorten(form.message),
+    form.message === NO_NOTES ? "No notes" : shorten(form.message),
   ];
 
-  // Same request as the old form: same endpoint, same fields.
   const send = async () => {
     setIsSubmitting(true);
     const payload: FormData = plan
@@ -205,11 +233,13 @@ export default function Contact() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = (await res.json()) as { success?: boolean; error?: string };
-      if (!res.ok || !data.success) throw new Error(data.error ?? "Unknown error");
+      const data = (await res.json().catch(() => ({}))) as { success?: boolean; error?: string };
+      if (!res.ok || !data.success) throw new Error(data.error ?? "Something went wrong on our side.");
       setSent(true);
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to send message.";
+      // A TypeError here means the request never reached the server.
+      const message =
+        err instanceof TypeError || !(err instanceof Error) ? "We couldn't reach the server." : err.message;
       toast({
         title: "❌ Failed to send message.",
         description: `${message} Please try again, or email ${AGENCY_EMAIL}.`,
@@ -250,7 +280,7 @@ export default function Contact() {
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={onKey}
-                placeholder="What does your business do, and what should the site achieve?"
+                placeholder={product ? "Optional. For example, what you use for orders today." : "What does your business do, and what should the site achieve?"}
                 className={`${field} resize-none font-sans !text-lg`}
               />
             ) : (
@@ -276,10 +306,10 @@ export default function Contact() {
               />
             )}
           </div>
-          {isMessage && <p className="mt-1 text-right font-sans text-xs text-muted-foreground">{draft.trim().length}/20 min</p>}
+          {isMessage && !product && <p className="mt-1 text-right font-sans text-xs text-muted-foreground">{draft.trim().length}/20 min</p>}
           <div className="mt-5 flex flex-wrap items-center gap-3">
             <button type="button" onClick={submitText} className={nextBtn}>
-              Next <ArrowRight className="h-4 w-4" />
+              {isMessage && product && !draft.trim() ? "Skip" : "Next"} <ArrowRight className="h-4 w-4" />
             </button>
             {step === 2 && (
               <button type="button" onClick={() => setCustomBudget(false)} className={chip}>
@@ -292,12 +322,13 @@ export default function Contact() {
     }
     if (step === 1) {
       return (
+        <div>
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
           {PROJECT_TYPES.map((p) => (
             <button
               key={p.value}
               type="button"
-              onClick={() => save("project", p.value)}
+              onClick={() => pickProject(p.value)}
               className="interactive group overflow-hidden rounded-xl border border-white/10 bg-[#0b0b0b] text-left transition-[border-color,transform] duration-300 hover:-translate-y-1 hover:border-primary"
             >
               <span className="block aspect-[16/9] bg-[#15213a]">
@@ -306,6 +337,62 @@ export default function Contact() {
               <span className="block px-3 py-2 font-sans text-sm text-white">{p.label}</span>
             </button>
           ))}
+        </div>
+        <p className="mb-2.5 mt-6 font-sans text-sm text-muted-foreground">For cafes and restaurants</p>
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          {PRODUCTS.map((p) => (
+            <button
+              key={p.value}
+              type="button"
+              onClick={() => pickProject(p.value)}
+              className="interactive flex items-center gap-3 rounded-xl border border-white/10 bg-[#0b0b0b] p-3 text-left transition-[border-color,transform] duration-300 hover:-translate-y-1 hover:border-primary"
+            >
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#15213a]">
+                <p.icon className="h-5 w-5 text-[#85B7EB]" aria-hidden="true" />
+              </span>
+              <span className="font-sans text-sm text-white">
+                {p.label}
+                <span className="mt-0.5 block text-[13px] text-muted-foreground">{p.detail}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+        </div>
+      );
+    }
+    if (step === 2 && product) {
+      return (
+        <div>
+          <input
+            id="contact-answer"
+            ref={inputRef}
+            value={draft}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              setError("");
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.preventDefault();
+            }}
+            type="text"
+            maxLength={120}
+            autoComplete="organization"
+            placeholder="Cafe or restaurant name"
+            className={field}
+          />
+          <p className="mb-2.5 mt-6 font-sans text-sm text-muted-foreground">How many tables? Tap to continue.</p>
+          <div className="flex flex-wrap gap-2">
+            {TABLE_OPTIONS.map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => saveCafe(t)}
+                className={`${chip} ${form.tables === t ? "border-primary" : ""}`}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
         </div>
       );
     }
@@ -477,10 +564,17 @@ export default function Contact() {
               >
                 <p className="mb-1.5 font-bold">BRIEF · VELTIX</p>
                 <BriefRow label="Name" value={form.name} />
-                <BriefRow label="Project" value={form.project ? labelFor(PROJECT_TYPES, form.project) : ""} />
-                <BriefRow label="Budget" value={form.budget ? labelFor(BUDGET_OPTIONS, form.budget) : ""} />
+                <BriefRow label="Project" value={form.project ? labelFor([...PROJECT_TYPES, ...PRODUCTS], form.project) : ""} />
+                {product ? (
+                  <>
+                    <BriefRow label="Cafe" value={shorten(form.business, 18)} />
+                    <BriefRow label="Tables" value={form.tables} />
+                  </>
+                ) : (
+                  <BriefRow label="Budget" value={form.budget ? labelFor(BUDGET_OPTIONS, form.budget) : ""} />
+                )}
                 <BriefRow label="Reply to" value={form.email} />
-                <BriefRow label="Idea" value={form.message ? shorten(form.message) : ""} />
+                <BriefRow label="Idea" value={form.message === NO_NOTES ? "No notes" : shorten(form.message)} />
                 {plan && <BriefRow label="Plan" value={plan} />}
               </motion.div>
               {!reduceMotion && <Envelope play={sent} />}

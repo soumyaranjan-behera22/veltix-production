@@ -1,4 +1,4 @@
-import { Router, type IRouter } from "express";
+import { Router, type IRouter, type Request } from "express";
 import { Resend } from "resend";
 import { logger } from "../lib/logger";
 
@@ -18,18 +18,116 @@ interface ContactPayload {
   project: string;
   budget: string;
   message: string;
+  // Only sent for product demos (Tap Thali, Repeat customers)
+  business: string;
+  tables: string;
 }
 
-function validate(body: Partial<ContactPayload>): string | null {
-  const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  if (!body.name?.trim()) return "Name is required.";
-  if (!body.email || !emailRe.test(body.email)) return "Valid email required.";
-  if (!body.project) return "Project type is required.";
-  if (!body.budget) return "Budget is required.";
-  if (!body.message?.trim()) return "Message is required.";
-  if (body.message.trim().length < 20)
-    return "Message must be at least 20 characters.";
+// Longest text we accept in each field.
+const MAX: Record<keyof ContactPayload, number> = {
+  name: 80,
+  email: 200,
+  project: 80,
+  budget: 80,
+  message: 5000,
+  business: 120,
+  tables: 40,
+};
+
+// Turns whatever arrived into clean text: always a string, trimmed, and on one
+// line except for the message.
+function clean(body: unknown): ContactPayload {
+  const src = (body ?? {}) as Record<string, unknown>;
+  const text = (key: keyof ContactPayload) => {
+    const value = src[key];
+    if (typeof value !== "string") return "";
+    return (key === "message" ? value : value.replace(/\s+/g, " ")).trim();
+  };
+  return {
+    name: text("name"),
+    email: text("email"),
+    project: text("project"),
+    budget: text("budget"),
+    message: text("message"),
+    business: text("business"),
+    tables: text("tables"),
+  };
+}
+
+function validate(p: ContactPayload): string | null {
+  const emailRe = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;
+  if (!p.name) return "Name is required.";
+  if (!emailRe.test(p.email)) return "Valid email required.";
+  if (!p.project) return "Project type is required.";
+  if (!p.budget) return "Budget is required.";
+  if (!p.message) return "Message is required.";
+  if (p.message.length < 20) return "Message must be at least 20 characters.";
+  for (const key of Object.keys(MAX) as (keyof ContactPayload)[]) {
+    if (p[key].length > MAX[key]) return `That ${key} is too long.`;
+  }
+  // Our confirmation email greets people by name, so a link here is spam.
+  if (/https?:|www\.|\/\//i.test(p.name)) return "Please enter your name without a link.";
   return null;
+}
+
+// Makes visitor text safe to place inside an HTML email.
+function esc(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+// ---------------------------------------------------------------------------
+// Limits, kept in memory. They reset when the server restarts, which is fine
+// for a contact form.
+// ---------------------------------------------------------------------------
+const MINUTE = 60 * 1000;
+
+function limiter(max: number, windowMs: number) {
+  const hits = new Map<string, number[]>();
+  return (key: string): boolean => {
+    const now = Date.now();
+    if (hits.size > 5000) {
+      for (const [k, times] of hits) {
+        if (now - (times[times.length - 1] ?? 0) > windowMs) hits.delete(k);
+      }
+    }
+    const recent = (hits.get(key) ?? []).filter((t) => now - t < windowMs);
+    if (recent.length >= max) return false;
+    recent.push(now);
+    hits.set(key, recent);
+    return true;
+  };
+}
+
+const visitorAllowed = limiter(8, 10 * MINUTE); // briefs from one visitor
+const replyToAllowed = limiter(1, 24 * 60 * MINUTE); // confirmations to one address
+const repliesAllowed = limiter(30, 60 * MINUTE); // confirmations in total
+
+// Render and Railway put the visitor's own address first in this header.
+function visitorIp(req: Request): string {
+  const forwarded = req.headers["x-forwarded-for"];
+  const first = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(",")[0]?.trim();
+  return first || req.ip || "unknown";
+}
+
+function productRowsHtml(p: ContactPayload): string {
+  return [
+    ["Cafe", p.business],
+    ["Tables", p.tables],
+  ]
+    .filter(([, value]) => value)
+    .map(
+      ([label, value]) => `
+      <tr style="background:#0d0d0d;">
+        <td style="padding:14px 20px;color:#6b7280;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;width:140px;border-right:1px solid #1e1e1e;">${label}</td>
+        <td style="padding:14px 20px;color:#f9fafb;font-size:15px;">${value}</td>
+      </tr>`,
+    )
+    .join("");
 }
 
 function adminHtml(p: ContactPayload, submittedAt: string): string {
@@ -85,6 +183,7 @@ function adminHtml(p: ContactPayload, submittedAt: string): string {
         <td style="padding:14px 20px;color:#6b7280;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;width:140px;border-right:1px solid #1e1e1e;">Budget</td>
         <td style="padding:14px 20px;color:#f9fafb;font-size:15px;">${p.budget}</td>
       </tr>
+      ${productRowsHtml(p)}
       <tr style="background:#0d0d0d;">
         <td style="padding:14px 20px;color:#6b7280;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;width:140px;border-right:1px solid #1e1e1e;vertical-align:top;">Message</td>
         <td style="padding:14px 20px;color:#f9fafb;font-size:15px;line-height:1.7;">${p.message.replace(/\n/g, "<br />")}</td>
@@ -143,7 +242,7 @@ function autoReplyHtml(p: ContactPayload): string {
     <h2 style="margin:0 0 20px;font-size:22px;font-weight:700;color:#fff;">Hi ${p.name},</h2>
     <p style="margin:0 0 16px;color:#d1d5db;font-size:16px;line-height:1.7;">Thank you for contacting <strong style="color:#4F8CFF;">VELTIX</strong>.</p>
     <p style="margin:0 0 16px;color:#d1d5db;font-size:16px;line-height:1.7;">We've successfully received your project inquiry.</p>
-    <p style="margin:0 0 28px;color:#d1d5db;font-size:16px;line-height:1.7;">Our team will carefully review your requirements. We'll contact you within the next <strong style="color:#4F8CFF;">4 hours</strong> to discuss:</p>
+    <p style="margin:0 0 28px;color:#d1d5db;font-size:16px;line-height:1.7;">Our team will carefully review your requirements. We'll contact you within the next <strong style="color:#4F8CFF;">24 hours</strong> to discuss:</p>
 
     <!-- Bullet list -->
     <table cellpadding="0" cellspacing="0" style="margin:0 0 36px;">
@@ -164,10 +263,6 @@ function autoReplyHtml(p: ContactPayload): string {
         <tr style="background:#0d1f3c;">
           <td style="padding:12px 16px;color:#6b7280;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;width:130px;border-right:1px solid #1e3a5f;">Budget</td>
           <td style="padding:12px 16px;color:#f9fafb;font-size:14px;">${p.budget}</td>
-        </tr>
-        <tr style="background:#0a1628;">
-          <td style="padding:12px 16px;color:#6b7280;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;width:130px;border-right:1px solid #1e3a5f;vertical-align:top;">Message</td>
-          <td style="padding:12px 16px;color:#f9fafb;font-size:14px;line-height:1.6;">${p.message.replace(/\n/g, "<br />")}</td>
         </tr>
       </table>
     </div>
@@ -191,94 +286,75 @@ function autoReplyHtml(p: ContactPayload): string {
 }
 
 router.post("/contact", async (req, res): Promise<void> => {
-  const body = req.body as Partial<ContactPayload>;
-  const validationErr = validate(body);
+  const payload = clean(req.body);
+  const validationErr = validate(payload);
   if (validationErr) {
     res.status(400).json({ success: false, error: validationErr });
     return;
   }
 
-  const { name, email, project, budget, message } = body as ContactPayload;
+  if (!visitorAllowed(visitorIp(req))) {
+    res.status(429).json({
+      success: false,
+      error: "Too many messages from this connection. Please wait 10 minutes.",
+    });
+    return;
+  }
+
   const submittedAt = new Date().toLocaleString("en-IN", {
     timeZone: "Asia/Kolkata",
     dateStyle: "full",
     timeStyle: "short",
   });
-const adminEmailHtml = adminHtml(
-  {
-    name,
-    email,
-    project,
-    budget,
-    message,
-  },
-  submittedAt
-);
 
-const autoReplyEmailHtml = autoReplyHtml({
-  name,
-  email,
-  project,
-  budget,
-  message,
-});
+  // Everything placed in the emails below goes through esc() first.
+  const safe = Object.fromEntries(
+    Object.entries(payload).map(([key, value]) => [key, esc(value)]),
+  ) as unknown as ContactPayload;
 
+  // 1. The lead itself. The visitor sees "Sent" only if this email went out.
+  // Resend returns failures as `error` instead of throwing, so check both.
   try {
-  // Frontend ko immediately success bhejo
+    const { error } = await resend.emails.send({
+      from: FROM,
+      to: ADMIN,
+      replyTo: payload.email,
+      subject: `🚀 New VELTIX inquiry: ${payload.project}`,
+      html: adminHtml(safe, submittedAt),
+    });
+    if (error) throw error;
+  } catch (err) {
+    logger.error({ err }, "Lead email failed");
+    res.status(502).json({
+      success: false,
+      error: "We couldn't send your message.",
+    });
+    return;
+  }
+
   res.status(200).json({
     success: true,
     message: "Request received successfully.",
   });
-  
-// Start timer
-const start = Date.now();
 
-  // Background me emails send karo
-  void Promise.all([
-    resend.emails.send({
+  // 2. The confirmation to the visitor. The lead is already safe, so a problem
+  // here is only logged.
+  if (!replyToAllowed(payload.email.toLowerCase()) || !repliesAllowed("all")) {
+    logger.info("Confirmation email skipped: limit reached");
+    return;
+  }
+  try {
+    const { error } = await resend.emails.send({
       from: FROM,
-      to: ADMIN,
-      replyTo: email,
-      subject: "🚀 New VELTIX Project Inquiry",
-      html: adminHtml(
-        { name, email, project, budget, message },
-        submittedAt
-      ),
-    }),
-
-    resend.emails.send({
-      from: FROM,
-      to: email,
-      replyTo: "veltixagency@gmail.com",
+      to: payload.email,
+      replyTo: ADMIN,
       subject: "✨ Thanks for contacting VELTIX",
-      html: autoReplyHtml({
-        name,
-        email,
-        project,
-        budget,
-        message,
-      }),
-    }),
-  ])
-    .then(() => {
-  logger.info(
-    {
-      duration: `${Date.now() - start}ms`,
-    },
-    "Both emails sent successfully"
-  );
-})
-    .catch((err) => {
-      logger.error({ err }, "Background email sending failed");
+      html: autoReplyHtml(safe),
     });
-
-} catch (err) {
-  req.log.error({ err }, "Unexpected error");
-  res.status(500).json({
-    success: false,
-    error: "Failed to process request.",
-  });
-}
+    if (error) throw error;
+  } catch (err) {
+    logger.error({ err }, "Confirmation email failed");
+  }
 });
 
 export default router;

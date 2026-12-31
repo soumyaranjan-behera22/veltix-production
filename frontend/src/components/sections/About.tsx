@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { motion, useReducedMotion, useScroll, useTransform, type MotionValue } from 'framer-motion';
 import { Smartphone } from 'lucide-react';
 import PrinciplesSection from '@/components/Principles';
@@ -14,7 +14,7 @@ const MANIFESTO =
 // Short facts under the manifesto. Only things you can stand behind.
 const FACTS = [
   { title: "Based in India", detail: "Working with clients worldwide" },
-  { title: "Replies within 24 hours", detail: "From the people who build it" },
+  { title: "Replies within 24\u00a0hours", detail: "From the people who build it" },
   { title: "Live in 14 to 30 days", detail: "Or 24 hours with Express" },
 ];
 
@@ -65,6 +65,116 @@ function Fact({ fact, i, progress }: { fact: (typeof FACTS)[number]; i: number; 
   );
 }
 
+// ---------------------------------------------------------------------------
+// Phone only: the facts as a small panel that fills the rest of the screen.
+// It's there from the first word, dimmed. While the sentence fills in, the
+// days and hours count along with it, then each card lights up in turn.
+// ---------------------------------------------------------------------------
+const DAYS = 30;
+const FIRST_LAUNCH_DAY = 14;
+
+// Counts from 0 to 1 while the sentence fills.
+const counted = (p: number) => clamp01(p / FILL_END);
+// 0 to 1 as card i lights up, after the sentence is done.
+const lit = (p: number, i: number) => clamp01((p - FILL_END - i * 0.05) / 0.08);
+
+function DayCell({ day, progress }: { day: number; progress: MotionValue<number> }) {
+  const opacity = useTransform(progress, (p) => clamp01(counted(p) * DAYS - day + 1));
+  const inRange = day >= FIRST_LAUNCH_DAY;
+  return (
+    <span className="relative min-h-0 overflow-hidden rounded-[4px] bg-white/[0.07]">
+      <motion.span style={{ opacity }} className={`absolute inset-0 ${inRange ? "bg-primary" : "bg-white/30"}`} />
+    </span>
+  );
+}
+
+function HourTick({ hour, progress }: { hour: number; progress: MotionValue<number> }) {
+  const opacity = useTransform(progress, (p) => 0.15 + 0.85 * clamp01(counted(p) * 24 - hour));
+  return (
+    <motion.line
+      x1="32" y1="4" x2="32" y2="12"
+      stroke="#4F8CFF" strokeWidth="2.5" strokeLinecap="round"
+      transform={`rotate(${hour * 15} 32 32)`}
+      style={{ opacity }}
+    />
+  );
+}
+
+function Route({ d, x, y, progress }: { d: string; x: number; y: number; progress: MotionValue<number> }) {
+  const pathLength = useTransform(progress, counted);
+  const opacity = useTransform(progress, (p) => clamp01((counted(p) - 0.85) / 0.15));
+  return (
+    <>
+      <path d={d} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="1.5" />
+      <motion.path d={d} fill="none" stroke="#4F8CFF" strokeWidth="1.5" style={{ pathLength }} />
+      <circle cx={x} cy={y} r="3" fill="#33363d" />
+      <motion.circle cx={x} cy={y} r="3" fill="#ffffff" style={{ opacity }} />
+    </>
+  );
+}
+
+function PanelCard({ i, progress, className = "", children }: { i: number; progress: MotionValue<number>; className?: string; children: ReactNode }) {
+  const opacity = useTransform(progress, (p) => 0.45 + 0.55 * lit(p, i));
+  const borderColor = useTransform(progress, (p) => `rgba(255,255,255,${0.07 + 0.09 * lit(p, i)})`);
+  return (
+    <motion.div
+      style={{ opacity, borderColor }}
+      className={`flex min-h-0 flex-col justify-between overflow-hidden rounded-[20px] border bg-[#0c0d10] p-4 ${className}`}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+// On very short phones the small cards keep their title and drop the detail.
+function CardText({ fact, small }: { fact: (typeof FACTS)[number]; small?: boolean }) {
+  return (
+    <div>
+      <p className="font-display text-[17px] font-medium leading-[1.15] tracking-[-0.01em] text-white">{fact.title}</p>
+      <p className={`mt-1 font-sans text-[13px] leading-snug text-[#a0a0a0] ${small ? "[@media(max-height:600px)]:hidden" : ""}`}>{fact.detail}</p>
+    </div>
+  );
+}
+
+function PhoneFacts({ progress }: { progress: MotionValue<number> }) {
+  const [india, replies, delivery] = FACTS;
+  return (
+    <div className="mt-6 grid max-h-[500px] min-h-[256px] [@media(max-height:700px)]:mt-4 flex-1 grid-cols-2 grid-rows-[minmax(0,5fr)_minmax(0,6fr)] gap-2.5 md:hidden">
+      {/* Delivery: one square per day, blue from day 14 to day 30 */}
+      <PanelCard i={0} progress={progress} className="col-span-2 gap-3">
+        <CardText fact={delivery} />
+        <div aria-hidden="true" className="grid max-h-[84px] min-h-0 flex-1 grid-cols-[repeat(15,minmax(0,1fr))] grid-rows-2 gap-1">
+          {Array.from({ length: DAYS }, (_, d) => (
+            <DayCell key={d} day={d + 1} progress={progress} />
+          ))}
+        </div>
+      </PanelCard>
+
+      {/* Replies: one tick per hour */}
+      <PanelCard i={1} progress={progress} className="gap-2">
+        <svg viewBox="0 0 64 64" aria-hidden="true" className="max-h-[92px] min-h-0 w-fit flex-1">
+          {Array.from({ length: 24 }, (_, h) => (
+            <HourTick key={h} hour={h} progress={progress} />
+          ))}
+        </svg>
+        <CardText fact={replies} small />
+      </PanelCard>
+
+      {/* India, with routes going out to clients elsewhere */}
+      <PanelCard i={2} progress={progress} className="gap-2">
+        <svg viewBox="0 0 120 64" aria-hidden="true" className="max-h-[92px] min-h-0 w-full flex-1" preserveAspectRatio="xMinYMid meet">
+          <Route d="M60 50 Q34 28 8 38" x={8} y={38} progress={progress} />
+          <Route d="M60 50 Q56 22 34 10" x={34} y={10} progress={progress} />
+          <Route d="M60 50 Q78 14 112 20" x={112} y={20} progress={progress} />
+          <circle cx="60" cy="50" r="10" fill="#4F8CFF" opacity="0.22" />
+          <circle cx="60" cy="50" r="5" fill="#4F8CFF" />
+        </svg>
+        <CardText fact={india} small />
+      </PanelCard>
+    </div>
+  );
+}
+
 function Manifesto() {
   const reduceMotion = useReducedMotion();
   const pinRef = useRef<HTMLDivElement>(null);
@@ -78,14 +188,14 @@ function Manifesto() {
 
   return (
     <div ref={pinRef} className={`relative ${reduceMotion ? "" : "h-[210svh] lg:h-[260svh]"}`}>
-      <div className={`${reduceMotion ? "py-24" : "sticky top-0 h-[100svh]"} flex flex-col justify-center`}>
-        <div className="container mx-auto px-5 md:px-12">
-          <p className="mb-5 font-sans text-sm text-muted-foreground md:mb-8">About</p>
+      <div className={`${reduceMotion ? "py-24" : "sticky top-0 h-[100svh] pb-5 pt-[88px] [@media(max-height:700px)]:pb-3.5 [@media(max-height:700px)]:pt-20 md:!py-0"} flex flex-col justify-center`}>
+        <div className="container mx-auto flex min-h-0 flex-1 flex-col px-5 md:block md:flex-none md:px-12">
+          <p className="mb-3 font-sans text-sm text-muted-foreground md:mb-8">About</p>
           {/* Screen readers get the sentence once, as plain text */}
           <h2 className="sr-only">{plain}</h2>
           <p
             aria-hidden="true"
-            className="max-w-[24ch] font-display text-[34px] font-medium leading-[1.06] tracking-[-0.03em] sm:text-5xl lg:max-w-[21ch] lg:text-[clamp(56px,5.4vw,92px)]"
+            className="max-w-[24ch] font-display text-[clamp(23px,min(8.7vw,4.35svh),38px)] font-medium leading-[1.06] tracking-[-0.03em] md:text-5xl lg:max-w-[21ch] lg:text-[clamp(56px,5.4vw,92px)]"
           >
             {tokens.map((tok, i) =>
               tok === "{site}" || tok === "{phone}" ? (
@@ -95,7 +205,8 @@ function Manifesto() {
               ),
             )}
           </p>
-          <div className="mt-10 grid grid-cols-1 gap-4 md:mt-14 md:grid-cols-3 md:gap-8">
+          <PhoneFacts progress={progress} />
+          <div className="hidden md:mt-14 md:grid md:grid-cols-3 md:gap-8">
             {FACTS.map((f, i) => (
               <Fact key={f.title} fact={f} i={i} progress={progress} />
             ))}
@@ -112,7 +223,7 @@ export default function About() {
     <section id="about" className="relative z-10 bg-background pb-24 md:pb-32">
       <Manifesto />
 
-      <div className="container mx-auto mt-16 px-6 md:mt-24 md:px-12">
+      <div className="container mx-auto px-5 md:mt-24 md:px-12">
         {/* Principles: pinned list + proof stage on desktop, cards on phones */}
         <PrinciplesSection />
       </div>

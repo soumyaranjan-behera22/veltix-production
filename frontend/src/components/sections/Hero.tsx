@@ -10,6 +10,7 @@ import { ArrowUpRight } from "lucide-react";
 import Threads from "@/components/Threads";
 import { HERO_START } from "@/components/Preloader";
 import { scrollToSection } from "@/lib/smoothscroll";
+import { AVAILABILITY, TAP_THALI_URL } from "@/lib/site";
 
 // One easing curve for the whole hero, the same one the old loader used.
 const EASE = [0.76, 0, 0.24, 1] as const;
@@ -57,9 +58,6 @@ function ReelMedia({ className = "" }: { className?: string }) {
   );
 }
 
-// Keep this true. Update it whenever your availability changes.
-const AVAILABILITY = "Booking November projects";
-
 // Same services as your Services section, so the ticker never promises
 // something the rest of the site doesn't back up.
 const SERVICES = [
@@ -71,6 +69,7 @@ const SERVICES = [
   "Brand Identity",
   "Website Redesign",
   "AI Integrations",
+  "QR Ordering",
 ];
 
 // Live India time, updated every 30 seconds.
@@ -441,6 +440,8 @@ export default function Hero() {
               <ArrowUpRight className="h-5 w-5 transition-transform duration-300 group-hover:rotate-45" />
             </MagnetButton>
 
+            {/* Side by side on phones, so the hero doesn't get taller */}
+            <div className="flex items-center justify-center gap-7 lg:gap-8">
             <button
               type="button"
               onClick={() => scrollToSection("#work")}
@@ -450,6 +451,16 @@ export default function Hero() {
                 See our work
               </span>
             </button>
+            <a
+              href={TAP_THALI_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="interactive group pointer-events-auto flex h-12 items-center gap-1 whitespace-nowrap font-sans text-[15px] text-[#85B7EB] transition-colors hover:text-white"
+            >
+              Run a cafe? Tap Thali
+              <ArrowUpRight className="h-4 w-4 transition-transform duration-300 group-hover:rotate-45" />
+            </a>
+            </div>
           </motion.div>
         </div>
       </div>
