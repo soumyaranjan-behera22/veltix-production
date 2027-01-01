@@ -31,12 +31,21 @@ const SIGNATURE: [string, number, number][] = [
 
 // Scroll: the paper is fully out after this part of the section
 const FROM = 0.02;
-const TO = 0.76;
+const TO = 0.88;
 // Seconds after that: cut, sign, stamp
 const CUT = [0.05, 0.45];
 const SIGN = [0.3, 1.15];
 const STAMP = [1.2, 1.34];
 const END = 2.2;
+
+/** The parts of the smooth scroll used here. */
+interface Smooth {
+  isScrolling: boolean | "smooth" | "native";
+  targetScroll: number;
+  animatedScroll: number;
+  resize: () => void;
+  scrollTo: (y: number, o?: object) => void;
+}
 
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const part = (v: number, [a, b]: number[]) => clamp((v - a) / (b - a));
@@ -143,6 +152,10 @@ export default function PromiseReceipt({ items, lead }: { items: PromiseItem[]; 
       if (Math.abs(goal - at) < 0.0008) at = goal;
       if (at >= 1) after = Math.min(END, after + ms / 1000);
       draw(Math.abs(at - before) > 0.0004 && at < 1);
+      if (at >= 1 && !folded) {
+        if (!touching && performance.now() - wheeled < 250) fold();
+        else if (before < 1) settle();
+      }
       if (at !== goal || (at >= 1 && after < END)) raf = requestAnimationFrame(frame);
       else last = 0;
     };
@@ -166,34 +179,47 @@ export default function PromiseReceipt({ items, lead }: { items: PromiseItem[]; 
       wake();
     };
     // Once printed there is nothing left to scroll through, so the section goes
-    // back to one screen. Only while it is out of sight, so nobody sees it move.
+    // back to one screen and lets the page go, up and down. What is on screen
+    // stays exactly where it is: the page is moved by the same amount at once.
     const fold = () => {
-      if (folded || still || most < 1) return;
-      const box = el.getBoundingClientRect();
-      const below = box.top > window.innerHeight;
-      if (!below && box.bottom > 0) return;
+      if (folded || still || at < 1) return;
       folded = true;
       const html = document.documentElement;
-      html.style.overflowAnchor = "none";
+      const lenis = (window as unknown as { lenis?: Smooth }).lenis;
+      const glide = lenis ? lenis.targetScroll - lenis.animatedScroll : 0; // still to go from the last turn of the wheel
+      const above = -el.getBoundingClientRect().top;
       const height = el.offsetHeight;
+      const from = window.scrollY; // read first: near the end of the page the browser moves it by itself
+      html.style.overflowAnchor = "none";
       el.style.height = "auto";
-      if (!below) {
-        // It was above us: move the page up by the same amount, in the same moment
-        const y = window.scrollY - (height - el.offsetHeight);
-        const lenis = (window as unknown as { lenis?: { resize: () => void; scrollTo: (y: number, o?: object) => void } }).lenis;
-        window.scrollTo({ top: y, behavior: "instant" });
-        lenis?.resize();
-        lenis?.scrollTo(y, { immediate: true, force: true });
+      const y = from - clamp(above, 0, height - el.offsetHeight);
+      window.scrollTo({ top: y, behavior: "instant" });
+      if (lenis) {
+        lenis.resize();
+        lenis.scrollTo(y, { immediate: true, force: true });
+        if (Math.abs(glide) > 2) lenis.scrollTo(y + glide, { lerp: 0.08 });
       }
       requestAnimationFrame(() => (html.style.overflowAnchor = ""));
       ScrollTrigger.refresh(true);
     };
+    // With a mouse wheel that can happen in the middle of a scroll. A finger must
+    // be off the screen and the page at rest, or phones would lose the swipe.
     let rest = 0;
     let touching = false;
+    let wheeled = -1000;
     const settle = () => {
       if (folded) return;
       clearTimeout(rest);
-      rest = window.setTimeout(() => (touching ? settle() : fold()), 260);
+      rest = window.setTimeout(() => {
+        if (touching) return;
+        // A menu link is still on its way to another section: let it arrive first
+        const lenis = (window as unknown as { lenis?: Smooth }).lenis;
+        if (lenis?.isScrolling === "smooth") settle();
+        else fold();
+      }, 110);
+    };
+    const wheel = () => {
+      wheeled = performance.now();
     };
     const touch = (e: TouchEvent) => {
       touching = e.touches.length > 0;
@@ -212,6 +238,7 @@ export default function PromiseReceipt({ items, lead }: { items: PromiseItem[]; 
     ro.observe(sheet);
     ro.observe(room);
     window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("wheel", wheel, { passive: true });
     window.addEventListener("touchstart", touch, { passive: true });
     window.addEventListener("touchend", touch, { passive: true });
     window.addEventListener("touchcancel", touch, { passive: true });
@@ -222,6 +249,7 @@ export default function PromiseReceipt({ items, lead }: { items: PromiseItem[]; 
       clearTimeout(rest);
       el.style.height = "";
       window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("wheel", wheel);
       window.removeEventListener("touchstart", touch);
       window.removeEventListener("touchend", touch);
       window.removeEventListener("touchcancel", touch);
@@ -229,7 +257,7 @@ export default function PromiseReceipt({ items, lead }: { items: PromiseItem[]; 
   }, [still, wide]);
 
   return (
-    <div ref={track} className={`relative ${still ? "" : "h-[310svh]"}`} style={GEIST}>
+    <div ref={track} className={`relative ${still ? "" : "h-[267svh]"}`} style={GEIST}>
       <div className={`h-[100svh] min-h-[500px] px-2 pb-2 pt-[70px] lg:px-3.5 lg:pb-3.5 lg:pt-[92px] ${still ? "" : "sticky top-0"}`}>
         <div className="relative flex h-full flex-col overflow-hidden rounded-[34px] bg-[#ff6f3c] text-[#0a0a0a] lg:flex-row lg:rounded-[44px]">
           <div className="shrink-0 px-5 pt-6 lg:flex lg:w-[42%] lg:flex-col lg:justify-between lg:pb-12 lg:pl-12 lg:pr-0 lg:pt-11">
