@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { ArrowLeft, ArrowRight, ArrowUpRight } from "lucide-react";
 import { useScrollInView } from "@/lib/useScrollInView";
 import { scrollToSection } from "@/lib/smoothscroll";
@@ -7,6 +7,7 @@ import { DEMO_EVENT, TAP_THALI_URL } from "@/lib/site";
 import CircularGallery, { type GalleryControls } from "@/components/CircularGallery";
 import FlowingMenu from "@/components/FlowingMenu";
 import SectionHeading from "@/components/SectionHeading";
+import ServiceBlocks from "@/components/ServiceBlocks";
 
 // Edit services here. Images live in frontend/public/services/.
 // "included" should list what you actually deliver.
@@ -14,6 +15,8 @@ import SectionHeading from "@/components/SectionHeading";
 interface Service {
   title: string;
   desc: string;
+  /** Shorter line for the desktop panel, when desc is long. */
+  short?: string;
   included: string[];
   image: string;
   product?: boolean;
@@ -70,6 +73,7 @@ const SERVICES: Service[] = [
   {
     title: "Tap Thali",
     desc: "QR ordering for cafes and restaurants. Guests scan, order, and the kitchen sees it live.",
+    short: "QR ordering for cafes and restaurants.",
     included: ["QR code for every table", "Live kitchen board", "Table and parcel orders"],
     image: "/services/tap-thali.webp",
     product: true,
@@ -80,14 +84,6 @@ const startProject = (service: Service) => {
   if (service.product) window.dispatchEvent(new Event(DEMO_EVENT));
   scrollToSection("#contact");
 };
-
-function ProductTag() {
-  return (
-    <p className="mb-4 w-fit rounded-full bg-[#F6B21A] px-3 py-1 font-sans text-[13px] font-medium text-[#15120c]">
-      Made by Veltix
-    </p>
-  );
-}
 
 function ProductLink({ className = "" }: { className?: string }) {
   return (
@@ -213,47 +209,38 @@ function ServiceGallery() {
 }
 
 // Desktop only: the sticky panel beside the list. It shows whichever
-// service the mouse is over.
+// service the mouse is over. The pictures are drawn in ServiceBlocks.tsx.
 function ServicePanel({ index }: { index: number }) {
+  const still = !!useReducedMotion();
   const service = SERVICES[index];
   return (
-    <div className="mt-10 overflow-hidden rounded-3xl border border-white/10 bg-[#0c0d10]">
-      <div className="relative aspect-[16/10] overflow-hidden border-b border-white/10">
-        <AnimatePresence initial={false}>
-          <motion.img
-            key={service.image}
-            src={service.image}
-            alt=""
-            initial={{ opacity: 0, scale: 1.04 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.45, ease: [0.76, 0, 0.24, 1] }}
-            className="absolute inset-0 h-full w-full object-cover"
-          />
-        </AnimatePresence>
+    <div className="mt-7">
+      <ServiceBlocks index={index} still={still} className="h-[clamp(190px,calc(100svh-518px),480px)] rounded-[32px]" />
+
+      {/* All the texts share one grid cell, so the button never moves */}
+      <div className="mt-5 grid">
+        {SERVICES.map((s, i) => (
+          <div
+            key={s.title}
+            aria-hidden={i !== index}
+            className={`col-start-1 row-start-1 transition-[opacity,transform] ease-out ${i === index ? "opacity-100 duration-500" : `opacity-0 duration-150 ${i < index ? "-translate-y-3" : "translate-y-3"}`}`}
+          >
+            <p className="font-sans text-[19px] font-medium leading-[1.35] tracking-[-0.015em] text-white">{s.short ?? s.desc}</p>
+            <p className="mt-1 font-sans text-[15.5px] leading-normal text-white/60">{s.included.join(", ")}</p>
+          </div>
+        ))}
       </div>
-      <div className="p-8">
-        {service.product && <ProductTag />}
-        <p className="font-sans text-lg leading-relaxed text-white">{service.desc}</p>
-        <ul className="mt-5 space-y-2 font-sans text-sm text-white/70">
-          {service.included.map((item) => (
-            <li key={item} className="flex items-center gap-3">
-              <span className="h-px w-4 bg-primary" />
-              {item}
-            </li>
-          ))}
-        </ul>
-        <div className="mt-8 flex items-center gap-6">
+
+      <div className="mt-5 flex items-center gap-6">
         <button
           type="button"
           onClick={() => startProject(service)}
-          className="interactive group flex h-12 items-center gap-2 rounded-full bg-primary px-6 font-sans text-[15px] font-medium text-white"
+          className="interactive group flex h-[54px] items-center gap-2 rounded-full bg-white px-7 font-sans text-[17px] font-semibold tracking-[-0.02em] text-[#0a0a0a] transition-transform active:scale-[0.96]"
         >
           {service.product ? "Get a free demo" : "Start this project"}
-          <ArrowUpRight className="h-4 w-4 transition-transform duration-300 group-hover:rotate-45" />
+          <ArrowUpRight className="h-5 w-5 transition-transform duration-300 group-hover:rotate-45" />
         </button>
         {service.product && <ProductLink />}
-        </div>
       </div>
     </div>
   );
@@ -277,7 +264,7 @@ export default function Services() {
       <div className="container mx-auto px-6 md:px-12">
         <div className="lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
           {/* Left: heading, plus the sticky service panel on desktop */}
-          <div className="lg:sticky lg:top-28 lg:self-start">
+          <div className="lg:sticky lg:top-[88px] lg:self-start">
         <div ref={headerRef} className="mb-4 max-w-2xl md:mb-8 lg:mb-0">
           <motion.p
             initial={{ opacity: 0, y: 20 }}
@@ -287,7 +274,7 @@ export default function Services() {
           >
             Services
           </motion.p>
-            <SectionHeading className="font-display text-5xl font-medium leading-none tracking-[-0.03em] text-white md:text-7xl">What we build</SectionHeading>
+            <SectionHeading className="font-display text-5xl font-medium leading-none tracking-[-0.03em] text-white md:text-7xl lg:text-[clamp(46px,4.9vw,72px)]">What we build</SectionHeading>
           <motion.p
             initial={{ opacity: 0, y: 20 }}
             animate={headerInView ? { opacity: 1, y: 0 } : {}}
@@ -299,9 +286,7 @@ export default function Services() {
           </motion.p>
         </div>
 
-            <div className="hidden lg:block">
-              <ServicePanel index={active} />
-            </div>
+            {isDesktop && <ServicePanel index={active} />}
           </div>
 
           {/* Right on desktop: the flowing list */}
