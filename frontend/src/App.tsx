@@ -19,6 +19,7 @@ import Projects from "@/components/sections/Projects";
 import Testimonials from '@/components/sections/Testimonials';
 import Pricing from '@/components/sections/Pricing';
 import FAQ from '@/components/sections/FAQ';
+import Founder from '@/components/sections/Founder';
 import Contact from '@/components/sections/Contact';
 import Footer from '@/components/sections/Footer';
 import Navbar from '@/components/NavbarPill';
@@ -43,6 +44,7 @@ function Home() {
         <Testimonials />
         <Pricing />
         <FAQ />
+        <Founder />
         <Contact />
       </main>
       <Footer />
