@@ -3,7 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowLeft, ArrowRight, ArrowUpRight, QrCode, Repeat, X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import SectionHeading from "@/components/SectionHeading";
-import { AGENCY_EMAIL, AVAILABILITY, PLAN_EVENT } from "@/lib/site";
+import { AGENCY_EMAIL, AVAILABILITY, DEMO_EVENT, PLAN_EVENT } from "@/lib/site";
 
 // Backend base URL — set VITE_API_URL in production.
 // Defaults to localhost:8080 so `npm run dev` works with no config.
@@ -150,6 +150,17 @@ export default function Contact() {
     return () => window.removeEventListener(PLAN_EVENT, onPlan);
   }, []);
 
+  // "Get a free demo" in Services picks Tap Thali for the visitor.
+  useEffect(() => {
+    const onDemo = () => {
+      setPlan("");
+      setForm((prev) => ({ ...prev, project: PRODUCTS[0].value, budget: "", business: "", tables: "" }));
+      setStep((s) => (s === 0 ? 0 : 2));
+    };
+    window.addEventListener(DEMO_EVENT, onDemo);
+    return () => window.removeEventListener(DEMO_EVENT, onDemo);
+  }, []);
+
   // Pre-fill the text field when going back to a step.
   useEffect(() => {
     setError("");
@@ -164,7 +175,8 @@ export default function Contact() {
 
   const save = (key: keyof FormData, value: string) => {
     setForm((prev) => ({ ...prev, [key]: value }));
-    setStep((s) => (s + 1) as Step);
+    // Product already picked: go from the name straight to the cafe.
+    setStep((s) => (key === "name" && product ? 2 : s + 1) as Step);
   };
 
   // Each step checks its own answer, with a friendly message.

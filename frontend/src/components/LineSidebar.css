@@ -1,0 +1,89 @@
+/* LineSidebar from React Bits (https://reactbits.dev), Copyright (c) 2026 David Haz,
+   MIT + Commons Clause. Changed for Veltix: real buttons inside the items, and a
+   hover area that stays inside the list on phones. */
+
+/* Bricolage Grotesque, SIL Open Font License 1.1 */
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('/fonts/bricolage-grotesque.woff2') format('woff2');
+}
+
+.line-sidebar {
+  position: relative;
+  display: flex;
+  justify-content: flex-start;
+}
+.line-sidebar--markers {
+  padding-left: calc(var(--marker-length) + var(--marker-gap));
+}
+.line-sidebar__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--item-gap);
+}
+
+/* --effect (0..1) is driven per item by a rAF lerp in JS, so every derived
+   property below reads the same value and stays in step. */
+.line-sidebar__item {
+  position: relative;
+}
+.line-sidebar__button {
+  display: block;
+  text-align: left;
+  border-radius: 6px;
+}
+/* A taller, wider target than the word itself */
+.line-sidebar__button::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--item-gap) / -2) 0 calc(var(--item-gap) / -2) calc(-1 * var(--marker-length));
+}
+.line-sidebar__button:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 4px;
+}
+.line-sidebar__label {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  font-size: var(--font-size);
+  line-height: 1.1;
+  color: color-mix(in srgb, var(--accent-color) calc(var(--effect, 0) * 100%), var(--text-color));
+  transform: translateX(calc(var(--effect, 0) * var(--max-shift)));
+}
+.line-sidebar__index {
+  margin-right: 0.7em;
+  font-size: 0.5em;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  opacity: calc(0.55 + var(--effect, 0) * 0.45);
+}
+.line-sidebar__marker {
+  position: absolute;
+  top: 50%;
+  left: calc(-1 * var(--marker-length) - var(--marker-gap));
+  height: 2px;
+  width: var(--marker-length);
+  background-color: color-mix(in srgb, var(--accent-color) calc(var(--effect, 0) * 100%), var(--marker-color));
+  transform-origin: left center;
+  transform: translateY(-50%) scaleX(calc(0.5 + var(--effect, 0) * 0.6));
+}
+/* Short tick centered in the gap between two items */
+.line-sidebar--markers .line-sidebar__item:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: calc(100% + var(--item-gap) / 2);
+  left: calc(-1 * var(--marker-length) - var(--marker-gap));
+  height: 1px;
+  width: calc(var(--marker-length) * var(--tick-scale));
+  background-color: var(--marker-color);
+  opacity: 0.6;
+  transform-origin: left center;
+  transform: translateY(-50%) scaleX(calc(0.7 + var(--effect, 0) * 0.6));
+}

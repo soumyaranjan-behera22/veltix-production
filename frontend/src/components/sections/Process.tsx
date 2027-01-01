@@ -1,252 +1,360 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
+  AnimatePresence,
   motion,
-  useMotionValue,
   useMotionValueEvent,
   useReducedMotion,
   useScroll,
-  useTransform,
 } from "framer-motion";
-import { useScrollInView } from "@/lib/useScrollInView";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
-import ScrollReveal from "@/components/ScrollReveal";
+import { Check, MousePointer2 } from "lucide-react";
+import LineSidebar from "@/components/LineSidebar";
+import CardSwap, { Card, type CardSwapHandle } from "@/components/CardSwap";
 
-gsap.registerPlugin(ScrollTrigger);
-
-// start/end are week numbers. Week 8 is shown as "Ongoing".
 // "gets" should name the real deliverable at the end of each step.
 const STEPS = [
-  { num: "01", title: "Discover", desc: "We dig into your goals, audience, and competitors.", gets: "A project brief and sitemap", start: 1, end: 2 },
-  { num: "02", title: "Design", desc: "Wireframes, moodboards, and a clickable prototype.", gets: "A prototype you can click through", start: 2, end: 3 },
-  { num: "03", title: "Develop", desc: "We build it, testing on real phones as we go.", gets: "A private staging link", start: 3, end: 6 },
-  { num: "04", title: "Launch", desc: "QA, speed tuning, and going live.", gets: "Your live site", start: 6, end: 7 },
-  { num: "05", title: "Grow", desc: "Analytics, improvements, and updates.", gets: "Monthly reports", start: 8, end: 8 },
+  { title: "Discover", desc: "We dig into your goals, audience, and competitors.", gets: "A project brief and sitemap" },
+  { title: "Design", desc: "Wireframes, moodboards, and a clickable prototype.", gets: "A prototype you can click through" },
+  { title: "Develop", desc: "We build it, testing on real phones as we go.", gets: "A private staging link" },
+  { title: "Launch", desc: "QA, speed tuning, and going live.", gets: "Your live site" },
+  { title: "Grow", desc: "Analytics, improvements, and updates.", gets: "Monthly reports" },
 ];
-const WEEKS = 8;
-const weekLabel = (w: number) => (w >= WEEKS ? "Ongoing" : `Week ${w}`);
-const rangeLabel = (s: (typeof STEPS)[number]) =>
-  s.start >= WEEKS ? "Ongoing" : `Weeks ${s.start}–${s.end}`;
+const COUNT = STEPS.length;
+const num = (i: number) => String(i + 1).padStart(2, "0");
+const TITLES = STEPS.map((s) => s.title);
 
-// Which step is active at a given (fractional) week.
-const stepAt = (week: number) => {
-  let active = 0;
-  STEPS.forEach((s, i) => {
-    if (Math.floor(week) >= s.start) active = i;
-  });
-  return active;
-};
+// This section's headings use Bricolage Grotesque (loaded in LineSidebar.css).
+const FONT = "'Bricolage Grotesque', 'Space Grotesk', sans-serif";
+const sectionFont = { "--app-font-display": FONT, "--font-display": FONT } as CSSProperties;
+const EASE = [0.76, 0, 0.24, 1] as const;
 
-/* ---------------- Desktop: timeline driven by the pinned scroll ---------------- */
-function DesktopTimeline() {
-  const reduceMotion = useReducedMotion();
-  const pinRef = useRef<HTMLDivElement>(null);
-  // 1 to 8.99: where the playhead is, in weeks
-  const week = useMotionValue(1);
-  const [active, setActive] = useState(0);
-  const playheadLeft = useTransform(week, (w) => `${((w - 1) / WEEKS) * 100}%`);
-  const [label, setLabel] = useState("Week 1");
+/* ---------------- The five cards: what the client gets at each step ---------------- */
+const CARD_W = 560;
+const CARD_H = 400;
 
-  useMotionValueEvent(week, "change", (w) => {
-    setActive(stepAt(w));
-    setLabel(weekLabel(Math.floor(w)));
-  });
-
-  // The section's existing pinned scroll, kept. Instead of sliding cards
-  // sideways, scroll progress now moves the playhead through the weeks.
-  useEffect(() => {
-    if (reduceMotion) return;
-    const mm = gsap.matchMedia();
-    mm.add("(min-width: 1024px)", () => {
-      if (!pinRef.current) return;
-      ScrollTrigger.create({
-        trigger: pinRef.current,
-        pin: true,
-        start: "top top",
-        end: "+=150%",
-        scrub: 1,
-        onUpdate: (self) => week.set(1 + self.progress * (WEEKS - 0.01)),
-      });
-    });
-    return () => mm.revert();
-  }, [reduceMotion, week]);
-
-  const step = STEPS[active];
-
+function Sheet({ i, name, bg, ink, children }: { i: number; name: string; bg: string; ink: string; children: ReactNode }) {
   return (
-    <div ref={pinRef} className="hidden h-screen flex-col justify-center lg:flex">
-      <div className="container mx-auto px-12">
-        <Header />
+    <Card style={{ background: bg, color: ink }}>
+      <div className="flex h-full flex-col p-8">
+        <div className="flex items-center justify-between font-display text-[22px] font-medium tracking-[-0.01em]">
+          {name}
+          <span className="opacity-50">{num(i)}</span>
+        </div>
+        <div className="relative mt-6 min-h-0 flex-1">{children}</div>
+      </div>
+    </Card>
+  );
+}
 
-        <div className="relative mt-14">
-          {/* Week labels */}
-          <div className="grid grid-cols-8 font-sans text-xs text-muted-foreground">
-            {Array.from({ length: WEEKS }, (_, i) => (
-              <div key={i} className="border-l border-white/5 pl-2">
-                {weekLabel(i + 1)}
-              </div>
+const PAPER = "#f3f4f6";
+const INK = "#0b0d12";
+
+function BriefCard() {
+  const rows = [
+    ["Goal", "More table bookings"],
+    ["Audience", "Locals on their phones"],
+    ["Main action", "Book a table"],
+  ];
+  return (
+    <Sheet i={0} name="Project brief" bg={PAPER} ink={INK}>
+      <dl className="space-y-3">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex items-baseline gap-4 border-b border-black/10 pb-3">
+            <dt className="w-32 shrink-0 font-sans text-[17px] text-black/55">{label}</dt>
+            <dd className="font-display text-[23px] font-medium tracking-[-0.01em]">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {/* Sitemap */}
+      <div className="absolute inset-x-0 bottom-0">
+        <svg viewBox="0 0 496 104" className="w-full" fill="none" stroke="#4F8CFF" strokeWidth="2">
+          <path d="M248 36V54M56 68V54H440V68M184 54V68M312 54V68" />
+          <rect x="196" y="2" width="104" height="34" rx="9" fill="#4F8CFF" />
+          {[0, 128, 256, 384].map((x) => (
+            <rect key={x} x={x + 1} y="68" width="110" height="34" rx="9" fill="#fff" />
+          ))}
+          <g stroke="none" textAnchor="middle" fontSize="16" fontFamily="Inter, sans-serif" fontWeight="500">
+            <text x="248" y="25" fill="#fff">Home</text>
+            {["Menu", "Gallery", "About", "Book"].map((t, k) => (
+              <text key={t} x={56 + k * 128} y="91" fill={INK}>{t}</text>
+            ))}
+          </g>
+        </svg>
+      </div>
+    </Sheet>
+  );
+}
+
+function PrototypeCard() {
+  const bar = "rounded bg-[#85B7EB]/35";
+  return (
+    <Sheet i={1} name="Clickable prototype" bg="linear-gradient(140deg,#14224a,#0c1530)" ink="#fff">
+      <div className="flex h-full items-stretch gap-14">
+        <div className="relative flex-1 rounded-xl border border-[#85B7EB]/40 p-5">
+          <div className={`h-6 w-4/5 ${bar}`} />
+          <div className={`mt-2.5 h-6 w-3/5 ${bar}`} />
+          <div className={`mt-5 h-2.5 w-full ${bar}`} />
+          <div className={`mt-2 h-2.5 w-3/4 ${bar}`} />
+          <div className="relative mt-7 w-fit">
+            <span className="block rounded-full bg-primary px-6 py-3 font-sans text-[17px] font-medium">Book a table</span>
+            <span className="absolute -inset-2 border-2 border-primary">
+              {["-left-1.5 -top-1.5", "-right-1.5 -top-1.5", "-bottom-1.5 -left-1.5", "-bottom-1.5 -right-1.5"].map((p) => (
+                <span key={p} className={`absolute h-2.5 w-2.5 border-2 border-primary bg-[#0c1530] ${p}`} />
+              ))}
+            </span>
+            <MousePointer2 className="absolute -bottom-7 right-2 h-8 w-8 fill-white text-[#0c1530]" />
+          </div>
+        </div>
+        <div className="flex flex-1 flex-col rounded-xl border border-[#85B7EB]/40 p-5">
+          <div className={`h-6 w-3/5 ${bar}`} />
+          <div className="mt-5 grid flex-1 grid-cols-4 gap-2">
+            {Array.from({ length: 16 }, (_, k) => (
+              <span key={k} className={`rounded ${k === 9 ? "bg-primary" : "bg-[#85B7EB]/20"}`} />
             ))}
           </div>
-
-          {/* Bars */}
-          <div className="relative mt-4" style={{ height: STEPS.length * 52 }}>
-            {STEPS.map((s, i) => {
-              const state = i === active ? "on" : i < active ? "done" : "todo";
-              const Tag = reduceMotion ? "button" : "div";
-              return (
-                <Tag
-                  key={s.num}
-                  {...(reduceMotion ? { type: "button", onClick: () => setActive(i) } : {})}
-                  style={{
-                    left: `${((s.start - 1) / WEEKS) * 100}%`,
-                    width: `calc(${((s.end - s.start + 1) / WEEKS) * 100}% - 6px)`,
-                    top: i * 52,
-                  }}
-                  className={`absolute flex h-10 items-center gap-3 overflow-hidden whitespace-nowrap rounded-lg border px-4 font-display text-base font-medium transition-colors duration-300 ${
-                    state === "on"
-                      ? "border-primary bg-primary text-white"
-                      : state === "done"
-                        ? "border-[#22314f] bg-[#15213a] text-[#85B7EB]"
-                        : "border-white/10 bg-[#0f1014] text-[#6b6b6b]"
-                  }`}
-                >
-                  <span className="font-sans text-xs opacity-70">{s.num}</span>
-                  {s.title}
-                </Tag>
-              );
-            })}
-          </div>
-
-          {/* Playhead */}
-          {!reduceMotion && (
-            <motion.div
-              aria-hidden="true"
-              style={{ left: playheadLeft }}
-              className="pointer-events-none absolute -top-2 bottom-0 w-0.5 bg-white"
-            >
-              <span className="absolute -top-6 left-2 whitespace-nowrap rounded bg-white px-1.5 py-0.5 font-sans text-[11px] font-medium text-black">
-                {label}
-              </span>
-            </motion.div>
-          )}
-        </div>
-
-        {/* Detail of the active step */}
-        <div className="mt-10 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-8 border-t border-white/10 pt-8" aria-live="polite">
-          <span className="font-display text-6xl font-medium tracking-[-0.03em] text-primary">{step.num}</span>
-          <div>
-            <h3 className="font-display text-3xl font-medium tracking-[-0.02em] text-white">
-              {step.title}
-              <span className="ml-4 font-sans text-sm font-normal text-muted-foreground">{rangeLabel(step)}</span>
-            </h3>
-            <p className="mt-2 max-w-[52ch] font-sans text-lg text-muted-foreground">{step.desc}</p>
-            <p className="mt-3 font-sans text-sm text-[#85B7EB]">You get: {step.gets}</p>
-          </div>
+          <div className={`mt-4 h-9 w-full ${bar}`} />
         </div>
       </div>
-    </div>
+      {/* The link between the two screens */}
+      <svg viewBox="0 0 496 288" className="absolute inset-0 h-full w-full" fill="none" stroke="#4F8CFF" strokeWidth="2.5">
+        <path d="M178 196C250 196 220 110 272 110" />
+        <path d="M263 102L273 110L263 118" />
+      </svg>
+    </Sheet>
   );
 }
 
-/* ---------------- Phone and tablet: vertical timeline ---------------- */
-function PhoneTimeline() {
-  const listRef = useRef<HTMLOListElement>(null);
-  const [reached, setReached] = useState(0);
-  // 0 when the list top is 70% down the screen, 1 when its bottom is.
-  const { scrollYProgress } = useScroll({
-    target: listRef,
-    offset: ["start 70%", "end 70%"],
-  });
-  const fill = useTransform(scrollYProgress, (v) => v);
-  useMotionValueEvent(scrollYProgress, "change", (v) => {
-    setReached(Math.min(STEPS.length - 1, Math.floor(v * STEPS.length)));
-  });
-
+function StagingCard() {
+  const code: [string, string][] = [
+    ["<Hero", ' title="Dinner, sorted" />'],
+    ["<Menu", " items={dishes} />"],
+    ["<Booking", " tables={12} />"],
+    ["<Footer", " />"],
+  ];
   return (
-    <div className="container mx-auto px-6 py-24 md:px-12 lg:hidden">
-      <Header />
-      <ol ref={listRef} className="relative mt-12 ml-1.5">
-        {/* Grey line and the blue line that fills over it */}
-        <span aria-hidden="true" className="absolute bottom-2 left-0 top-2 w-0.5 bg-white/10" />
-        <motion.span
-          aria-hidden="true"
-          style={{ scaleY: fill }}
-          className="absolute bottom-2 left-0 top-2 w-0.5 origin-top bg-primary"
-        />
-        {STEPS.map((s, i) => {
-          const on = i <= reached;
-          return (
-            <li key={s.num} className="relative pb-10 pl-8 last:pb-0">
-              <span
-                aria-hidden="true"
-                className={`absolute -left-[5px] top-1.5 h-3 w-3 rounded-full border-2 transition-colors duration-300 ${
-                  on ? "border-primary bg-primary" : "border-white/25 bg-background"
-                }`}
-              />
-              <div className="flex items-baseline justify-between gap-4">
-                <h3 className={`font-display text-2xl font-medium tracking-[-0.02em] transition-colors duration-300 ${on ? "text-white" : "text-[#6b6b6b]"}`}>
-                  <span className="mr-2 font-sans text-sm text-muted-foreground">{s.num}</span>
-                  {s.title}
-                </h3>
-                <span className="shrink-0 font-sans text-xs text-muted-foreground">{rangeLabel(s)}</span>
-              </div>
-              <p className="mt-2 font-sans text-base leading-relaxed text-muted-foreground">{s.desc}</p>
-              <p className="mt-2 font-sans text-sm text-[#85B7EB]">You get: {s.gets}</p>
-              {/* Mini week bar: which of the 7 weeks this step covers */}
-              <div className="mt-3 flex gap-1" aria-hidden="true">
-                {Array.from({ length: 7 }, (_, w) => (
-                  <span
-                    key={w}
-                    className={`h-1.5 w-5 rounded-sm ${w + 1 >= s.start && w + 1 <= s.end ? "bg-primary" : "bg-white/10"}`}
-                  />
-                ))}
-              </div>
-            </li>
-          );
-        })}
-      </ol>
-    </div>
+    <Sheet i={2} name="Staging link" bg="#101218" ink="#fff">
+      <div className="space-y-3.5 pt-1 font-mono text-[18px]">
+        {code.map(([tag, rest], k) => (
+          <p key={tag} className="whitespace-nowrap">
+            <span className="mr-5 text-white/30">{k + 1}</span>
+            <span className="text-[#85B7EB]">{tag}</span>
+            <span className="text-white/75">{rest}</span>
+          </p>
+        ))}
+      </div>
+      <p className="absolute bottom-0 left-0 flex items-center gap-2.5 rounded-full border border-white/15 px-5 py-2.5 font-sans text-[17px]">
+        <span className="h-2.5 w-2.5 rounded-full bg-[#F6B21A]" />
+        staging.yoursite.com
+      </p>
+      {/* The build on a phone */}
+      <div className="absolute -bottom-16 right-0 h-[310px] w-[150px] rounded-[26px] border-[5px] border-[#2a2e38] bg-[#f6f1e7] p-3 text-[#15120c]">
+        <div className="h-24 rounded-xl bg-[#d9622b]" />
+        <p className="mt-3 font-display text-[19px] font-semibold leading-[1.05]">Dinner, sorted</p>
+        <div className="mt-2.5 h-2 w-full rounded bg-black/15" />
+        <div className="mt-1.5 h-2 w-2/3 rounded bg-black/15" />
+        <p className="mt-4 rounded-lg bg-[#15120c] py-2 text-center font-sans text-[13px] font-medium text-white">Book a table</p>
+      </div>
+    </Sheet>
   );
 }
 
-function Header() {
+function LiveCard() {
+  return (
+    <Sheet i={3} name="Live site" bg="#4F8CFF" ink="#fff">
+      <p className="flex items-center gap-3 rounded-full bg-white px-5 py-3 font-sans text-[19px] font-medium text-[#0b0d12]">
+        <span className="h-3 w-3 rounded-full bg-[#22b455]" />
+        yoursite.com
+      </p>
+      <p className="mt-7 font-display text-[68px] font-medium leading-none tracking-[-0.04em]">You're live.</p>
+      <ul className="absolute inset-x-0 bottom-0 grid grid-cols-2 gap-x-6 gap-y-3 font-sans text-[18px]">
+        {["Tested on phones", "Forms working", "Speed tuned", "Ready for Google"].map((t) => (
+          <li key={t} className="flex items-center gap-2.5">
+            <Check className="h-5 w-5" strokeWidth={3} />
+            {t}
+          </li>
+        ))}
+      </ul>
+    </Sheet>
+  );
+}
+
+function ReportCard() {
+  return (
+    <Sheet i={4} name="Monthly report" bg={PAPER} ink={INK}>
+      <div className="flex gap-6 font-sans text-[17px] text-black/60">
+        <span className="flex items-center gap-2"><i className="h-1 w-5 rounded bg-primary" />Visits</span>
+        <span className="flex items-center gap-2"><i className="h-1 w-5 rounded bg-[#F6B21A]" />Enquiries</span>
+      </div>
+      <svg viewBox="0 0 496 170" className="mt-3 w-full" fill="none">
+        {[10, 60, 110, 160].map((y) => (
+          <path key={y} d={`M0 ${y}H496`} stroke="#0b0d12" strokeOpacity="0.09" />
+        ))}
+        <path d="M0 138C70 132 96 112 160 108S260 84 320 62S430 32 496 18V160H0Z" fill="#4F8CFF" fillOpacity="0.12" />
+        <path d="M0 138C70 132 96 112 160 108S260 84 320 62S430 32 496 18" stroke="#4F8CFF" strokeWidth="4" strokeLinecap="round" />
+        <path d="M0 152C90 150 130 140 200 134S350 112 496 84" stroke="#F6B21A" strokeWidth="4" strokeLinecap="round" />
+      </svg>
+      <p className="absolute inset-x-0 bottom-0 flex items-center justify-between border-t border-black/10 pt-4 font-display text-[21px] font-medium">
+        What we improve next
+        <span className="font-sans text-[16px] font-normal text-black/55">Every month</span>
+      </p>
+    </Sheet>
+  );
+}
+
+// What happens in a step and what the client gets, changing with the list.
+function StepDetail({ step }: { step: number }) {
   const reduceMotion = useReducedMotion();
-  const { ref, inView } = useScrollInView({ threshold: 0.5, triggerOnce: true });
   return (
-    <div ref={ref as RefObject<HTMLDivElement>}>
-      <motion.p
-        initial={{ opacity: 0, y: 20 }}
-        animate={inView ? { opacity: 1, y: 0 } : {}}
-        transition={{ duration: 0.6 }}
-        className="mb-4 font-sans text-sm text-muted-foreground"
+    <AnimatePresence mode="wait" initial={false}>
+      <motion.div
+        key={step}
+        initial={{ opacity: 0, y: reduceMotion ? 0 : 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: reduceMotion ? 0 : -8 }}
+        transition={{ duration: 0.2, ease: EASE }}
       >
-        Process
-      </motion.p>
-           {reduceMotion ? (
-        <h2 className="max-w-[18ch] font-display text-4xl font-medium leading-[1.05] tracking-[-0.03em] text-white md:text-6xl">
-          From first call to launch in seven weeks Or INn 24Hrs
-        </h2>
-      ) : (
-        <ScrollReveal
-          baseOpacity={0.1}
-          baseRotation={3}
-          blurStrength={4}
-          rotationEnd="bottom 60%"
-          wordAnimationEnd="bottom 60%"
-          textClassName="max-w-[18ch] font-display text-4xl font-medium leading-[1.05] tracking-[-0.03em] text-white md:text-6xl"
-        >
-          From first call to launch in seven weeks.
-        </ScrollReveal>
-      )}
-    </div>
+        <p className="font-sans text-[clamp(13px,3.9vw,15px)] leading-snug text-white/75 lg:text-lg">{STEPS[step].desc}</p>
+        <p className="mt-2 font-sans text-[clamp(13px,3.6vw,14px)] leading-snug text-[#85B7EB] lg:text-base">You get: {STEPS[step].gets}</p>
+      </motion.div>
+    </AnimatePresence>
   );
 }
 
 export default function Process() {
+  const reduceMotion = useReducedMotion();
+  const trackRef = useRef<HTMLDivElement>(null);
+  const swapRef = useRef<CardSwapHandle>(null);
+  const [step, setStep] = useState(0);
+
+  // On phones the cards stack upward instead of sideways, so each can be bigger.
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const update = () => setWide(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+
+  // The section is pinned while you scroll through the five steps.
+  const { scrollYProgress } = useScroll({ target: trackRef, offset: ["start start", "end end"] });
+  useMotionValueEvent(scrollYProgress, "change", (p) => {
+    if (!reduceMotion) setStep(Math.min(COUNT - 1, Math.floor(p * COUNT)));
+  });
+
+  // Bring the card on top in line with the step, one swap at a time.
+  const shown = useRef(0);
+  useEffect(() => {
+    const move = () => {
+      if (shown.current === step) return false;
+      const forward = step > shown.current;
+      if (forward) swapRef.current?.next();
+      else swapRef.current?.prev();
+      shown.current += forward ? 1 : -1;
+      return true;
+    };
+    move();
+    const id = setInterval(() => {
+      if (!move()) clearInterval(id);
+    }, 110);
+    return () => clearInterval(id);
+  }, [step]);
+
+  const goTo = (i: number) => {
+    const track = trackRef.current;
+    if (reduceMotion || !track) return setStep(i);
+    const top = track.getBoundingClientRect().top + window.scrollY;
+    const y = top + ((track.offsetHeight - window.innerHeight) * (i + 0.5)) / COUNT;
+    const lenis = (window as unknown as { lenis?: { scrollTo: (y: number) => void } }).lenis;
+    if (lenis) lenis.scrollTo(y);
+    else window.scrollTo({ top: y, behavior: "smooth" });
+  };
+
   return (
-    <section id="process" className="border-y border-white/5 bg-[#050505]">
-      <DesktopTimeline />
-      <PhoneTimeline />
+    <section id="process" style={sectionFont} className="border-y border-white/5 bg-[#050505]">
+      <div ref={trackRef} className={reduceMotion ? "" : "h-[320svh]"}>
+        <div className={`flex flex-col overflow-hidden ${reduceMotion ? "py-24" : "sticky top-0 h-[100svh] pb-5 pt-[84px] lg:py-0"}`}>
+          <div className="container mx-auto flex min-h-0 flex-1 flex-col px-5 md:px-12 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-center lg:gap-12">
+            {/* Heading, and on desktop the list of steps */}
+            <div className="lg:pt-16">
+              <p className="mb-4 hidden font-sans text-sm text-muted-foreground lg:block">Process</p>
+              <h2 className="max-w-[15ch] font-display text-[clamp(28px,min(9vw,5svh),44px)] font-semibold leading-[1.05] tracking-[-0.035em] text-white lg:text-[clamp(40px,min(4.2vw,7.4svh),64px)]">
+                First call to launch in <span className="whitespace-nowrap text-primary">14 to 30 days.</span>
+              </h2>
+              <p className="mt-5 hidden max-w-[44ch] font-sans text-base leading-relaxed text-muted-foreground lg:block">
+                Your plan sets the date, and we put it in writing. In a hurry? Express goes live in 24 hours.
+              </p>
+
+              <div className="mt-[clamp(24px,4.5svh,44px)] hidden lg:block">
+                <LineSidebar
+                  items={TITLES}
+                  active={step}
+                  onItemClick={goTo}
+                  textColor="#8a8d94"
+                  markerColor="#4a4d55"
+                  fontSize="clamp(26px, 4.2svh, 38px)"
+                  itemGap="clamp(8px, 1.5svh, 14px)"
+                  markerLength={64}
+                  markerGap={18}
+                  maxShift={26}
+                  className="font-display font-semibold tracking-[-0.03em]"
+                />
+                <div className="mt-[clamp(18px,3.4svh,32px)] min-h-[84px]">
+                  <StepDetail step={step} />
+                </div>
+              </div>
+            </div>
+
+            {/* The card stack */}
+            <div className={`relative -mx-4 min-h-0 flex-1 lg:mx-0 lg:h-[min(640px,80svh)] lg:flex-none lg:pt-10 ${reduceMotion ? "h-[340px] flex-none" : ""}`}>
+              <CardSwap
+                ref={swapRef}
+                width={CARD_W}
+                height={CARD_H}
+                cardDistance={wide ? 44 : 14}
+                verticalDistance={wide ? 46 : 40}
+                depth={wide ? 70 : 60}
+                skewAmount={4}
+                visibleCards={4}
+                hoverSpread={0.15}
+                parallax={0.3}
+                dim={0.75}
+                cardRadius={26}
+                autoplay={false}
+                draggable={false}
+                intro={false}
+                controlled
+                onCardClick={goTo}
+              >
+                <BriefCard />
+                <PrototypeCard />
+                <StagingCard />
+                <LiveCard />
+                <ReportCard />
+              </CardSwap>
+            </div>
+
+            {/* Phone and tablet: the same list, with the step's detail beside it */}
+            <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 pb-1 sm:gap-5 lg:hidden">
+              <LineSidebar
+                items={TITLES}
+                active={step}
+                onItemClick={goTo}
+                textColor="#8a8d94"
+                markerColor="#4a4d55"
+                fontSize="clamp(19px, 3.1svh, 25px)"
+                itemGap="clamp(6px, 1.3svh, 12px)"
+                markerLength={22}
+                markerGap={10}
+                maxShift={10}
+                className="w-[min(172px,43vw)] font-display font-semibold tracking-[-0.02em]"
+              />
+              <div className="min-h-[104px] border-l border-white/10 pl-4">
+                <StepDetail step={step} />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     </section>
   );
 }

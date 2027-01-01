@@ -1,6 +1,7 @@
-import { useRef, type ReactNode } from 'react';
-import { motion, useReducedMotion, useScroll, useTransform, type MotionValue } from 'framer-motion';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { motion, useMotionValueEvent, useReducedMotion, useScroll, useTransform, type MotionValue } from 'framer-motion';
 import { Smartphone } from 'lucide-react';
+import Folder from '@/components/Folder';
 import PrinciplesSection from '@/components/Principles';
 
 // ---------------------------------------------------------------------------
@@ -10,13 +11,6 @@ import PrinciplesSection from '@/components/Principles';
 // ---------------------------------------------------------------------------
 const MANIFESTO =
   "We don't build websites to look nice. We build them to {site} bring in customers: fast, clear, and made for the phone {phone} in your hand.";
-
-// Short facts under the manifesto. Only things you can stand behind.
-const FACTS = [
-  { title: "Based in India", detail: "Working with clients worldwide" },
-  { title: "Replies within 24\u00a0hours", detail: "From the people who build it" },
-  { title: "Live in 14 to 30 days", detail: "Or 24 hours with Express" },
-];
 
 // How far through the pinned scroll the words finish filling (0 to 1).
 const FILL_END = 0.72;
@@ -53,124 +47,132 @@ function Pill({ kind, i, n, progress }: { kind: "site" | "phone"; i: number; n: 
   );
 }
 
-function Fact({ fact, i, progress }: { fact: (typeof FACTS)[number]; i: number; progress: MotionValue<number> }) {
-  const start = FILL_END + 0.04 + i * 0.05;
-  const t = useTransform(progress, (p) => clamp01((p - start) / 0.08));
-  const y = useTransform(t, (v) => (1 - v) * 16);
-  return (
-    <motion.div style={{ opacity: t, y }} className="border-t border-white/15 pt-3 md:pt-4">
-      <p className="font-display text-lg font-medium text-white md:text-xl">{fact.title}</p>
-      <p className="mt-0.5 font-sans text-sm text-muted-foreground">{fact.detail}</p>
-    </motion.div>
-  );
-}
-
 // ---------------------------------------------------------------------------
-// Phone only: the facts as a small panel that fills the rest of the screen.
-// It's there from the first word, dimmed. While the sentence fills in, the
-// days and hours count along with it, then each card lights up in turn.
+// The folder after the sentence. It stays shut while the words fill in, then
+// opens by itself and three papers come out. Tap a paper to see it up close.
+// Only put things here that you can stand behind.
 // ---------------------------------------------------------------------------
-const DAYS = 30;
-const FIRST_LAUNCH_DAY = 14;
+const LAUNCH_DAYS = { first: 14, last: 30 };
 
-// Counts from 0 to 1 while the sentence fills.
-const counted = (p: number) => clamp01(p / FILL_END);
-// 0 to 1 as card i lights up, after the sentence is done.
-const lit = (p: number, i: number) => clamp01((p - FILL_END - i * 0.05) / 0.08);
-
-function DayCell({ day, progress }: { day: number; progress: MotionValue<number> }) {
-  const opacity = useTransform(progress, (p) => clamp01(counted(p) * DAYS - day + 1));
-  const inRange = day >= FIRST_LAUNCH_DAY;
+// Sizes inside a paper are in em, so they grow with the folder. The drawing is
+// on top, so the shut folder never shows half a number.
+function Paper({ bg, ink, big, label, children }: { bg: string; ink: string; big: string; label: string; children: ReactNode }) {
   return (
-    <span className="relative min-h-0 overflow-hidden rounded-[4px] bg-white/[0.07]">
-      <motion.span style={{ opacity }} className={`absolute inset-0 ${inRange ? "bg-primary" : "bg-white/30"}`} />
-    </span>
-  );
-}
-
-function HourTick({ hour, progress }: { hour: number; progress: MotionValue<number> }) {
-  const opacity = useTransform(progress, (p) => 0.15 + 0.85 * clamp01(counted(p) * 24 - hour));
-  return (
-    <motion.line
-      x1="32" y1="4" x2="32" y2="12"
-      stroke="#4F8CFF" strokeWidth="2.5" strokeLinecap="round"
-      transform={`rotate(${hour * 15} 32 32)`}
-      style={{ opacity }}
-    />
-  );
-}
-
-function Route({ d, x, y, progress }: { d: string; x: number; y: number; progress: MotionValue<number> }) {
-  const pathLength = useTransform(progress, counted);
-  const opacity = useTransform(progress, (p) => clamp01((counted(p) - 0.85) / 0.15));
-  return (
-    <>
-      <path d={d} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="1.5" />
-      <motion.path d={d} fill="none" stroke="#4F8CFF" strokeWidth="1.5" style={{ pathLength }} />
-      <circle cx={x} cy={y} r="3" fill="#33363d" />
-      <motion.circle cx={x} cy={y} r="3" fill="#ffffff" style={{ opacity }} />
-    </>
-  );
-}
-
-function PanelCard({ i, progress, className = "", children }: { i: number; progress: MotionValue<number>; className?: string; children: ReactNode }) {
-  const opacity = useTransform(progress, (p) => 0.45 + 0.55 * lit(p, i));
-  const borderColor = useTransform(progress, (p) => `rgba(255,255,255,${0.07 + 0.09 * lit(p, i)})`);
-  return (
-    <motion.div
-      style={{ opacity, borderColor }}
-      className={`flex min-h-0 flex-col justify-between overflow-hidden rounded-[20px] border bg-[#0c0d10] p-4 ${className}`}
+    <div
+      className="flex h-full flex-col justify-between"
+      style={{ background: bg, color: ink, fontSize: "calc(10px * var(--folder-scale))", padding: "1.2em 1.1em 1em" }}
     >
       {children}
-    </motion.div>
-  );
-}
-
-// On very short phones the small cards keep their title and drop the detail.
-function CardText({ fact, small }: { fact: (typeof FACTS)[number]; small?: boolean }) {
-  return (
-    <div>
-      <p className="font-display text-[17px] font-medium leading-[1.15] tracking-[-0.01em] text-white">{fact.title}</p>
-      <p className={`mt-1 font-sans text-[13px] leading-snug text-[#a0a0a0] ${small ? "[@media(max-height:600px)]:hidden" : ""}`}>{fact.detail}</p>
+      <div>
+        <p className="font-display font-semibold" style={{ fontSize: "2.9em", lineHeight: 1, letterSpacing: "-0.05em" }}>{big}</p>
+        <p className="font-sans font-medium" style={{ fontSize: "1.15em", lineHeight: 1.2, marginTop: "0.35em", opacity: 0.78 } as CSSProperties}>{label}</p>
+      </div>
     </div>
   );
 }
 
-function PhoneFacts({ progress }: { progress: MotionValue<number> }) {
-  const [india, replies, delivery] = FACTS;
+// One square per day; the ones you could launch on are blue.
+const LaunchPaper = () => (
+  <Paper bg="#ffffff" ink="#0b0d12" big="14–30" label="days to go live">
+    <div aria-hidden="true" className="grid grid-cols-6" style={{ gap: "0.32em" }}>
+      {Array.from({ length: LAUNCH_DAYS.last }, (_, d) => (
+        <span
+          key={d}
+          style={{ height: "0.95em", borderRadius: "0.22em", background: d + 1 >= LAUNCH_DAYS.first ? "#4F8CFF" : "#dfe2e8" }}
+        />
+      ))}
+    </div>
+  </Paper>
+);
+
+// One tick per hour of the day.
+const ReplyPaper = () => (
+  <Paper bg="#F6B21A" ink="#15120c" big="24h" label="to get a reply">
+    <svg viewBox="0 0 64 64" aria-hidden="true" style={{ width: "6.1em" }}>
+      {Array.from({ length: 24 }, (_, h) => (
+        <line key={h} x1="32" y1="3" x2="32" y2={h % 6 === 0 ? 13 : 9} stroke="#15120c" strokeWidth="2.6" strokeLinecap="round" transform={`rotate(${h * 15} 32 32)`} />
+      ))}
+      <path d="M32 18V32L41 38" fill="none" stroke="#15120c" strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  </Paper>
+);
+
+// India, with routes going out to clients elsewhere.
+const PlacePaper = () => (
+  <Paper bg="#DCE8FF" ink="#0f1f4a" big="India" label="based, clients worldwide">
+    <svg viewBox="0 0 120 62" aria-hidden="true" fill="none" stroke="#2F6BE6" strokeWidth="2.2" className="w-full">
+      <path d="M62 48Q34 26 9 34M62 48Q58 18 38 8M62 48Q80 12 111 20" strokeDasharray="1 5" strokeLinecap="round" />
+      {[[9, 34], [38, 8], [111, 20]].map(([x, y]) => (
+        <circle key={x} cx={x} cy={y} r="4" fill="#0f1f4a" stroke="none" />
+      ))}
+      <circle cx="62" cy="48" r="12" fill="#2F6BE6" fillOpacity="0.22" stroke="none" />
+      <circle cx="62" cy="48" r="6" fill="#2F6BE6" stroke="none" />
+    </svg>
+  </Paper>
+);
+
+// Room the open folder needs at size 1, papers included.
+const OPEN_W = 374;
+const OPEN_H = 276;
+
+function FactsFolder({ progress, className = "" }: { progress: MotionValue<number>; className?: string }) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState(0);
+  const [canDrag] = useState(() => window.matchMedia("(pointer: fine)").matches);
+  const [open, setOpen] = useState(() => progress.get() > FILL_END);
+  const past = useRef(open);
+
+  // Opens once the sentence is done and shuts again on the way back up. In
+  // between, the visitor can open and close it themselves.
+  useMotionValueEvent(progress, "change", (p) => {
+    const now = p > FILL_END;
+    if (now === past.current) return;
+    past.current = now;
+    setOpen(now);
+  });
+
+  // As big as the space allows.
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    const ro = new ResizeObserver(() => {
+      const fit = Math.min(box.clientWidth / OPEN_W, box.clientHeight / OPEN_H);
+      setSize(Math.round(Math.min(Math.max(fit, 0.6), 1.7) * 50) / 50);
+    });
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, []);
+
   return (
-    <div className="mt-6 grid max-h-[500px] min-h-[256px] [@media(max-height:700px)]:mt-4 flex-1 grid-cols-2 grid-rows-[minmax(0,5fr)_minmax(0,6fr)] gap-2.5 md:hidden">
-      {/* Delivery: one square per day, blue from day 14 to day 30 */}
-      <PanelCard i={0} progress={progress} className="col-span-2 gap-3">
-        <CardText fact={delivery} />
-        <div aria-hidden="true" className="grid max-h-[84px] min-h-0 flex-1 grid-cols-[repeat(15,minmax(0,1fr))] grid-rows-2 gap-1">
-          {Array.from({ length: DAYS }, (_, d) => (
-            <DayCell key={d} day={d + 1} progress={progress} />
-          ))}
-        </div>
-      </PanelCard>
-
-      {/* Replies: one tick per hour */}
-      <PanelCard i={1} progress={progress} className="gap-2">
-        <svg viewBox="0 0 64 64" aria-hidden="true" className="max-h-[92px] min-h-0 w-fit flex-1">
-          {Array.from({ length: 24 }, (_, h) => (
-            <HourTick key={h} hour={h} progress={progress} />
-          ))}
-        </svg>
-        <CardText fact={replies} small />
-      </PanelCard>
-
-      {/* India, with routes going out to clients elsewhere */}
-      <PanelCard i={2} progress={progress} className="gap-2">
-        <svg viewBox="0 0 120 64" aria-hidden="true" className="max-h-[92px] min-h-0 w-full flex-1" preserveAspectRatio="xMinYMid meet">
-          <Route d="M60 50 Q34 28 8 38" x={8} y={38} progress={progress} />
-          <Route d="M60 50 Q56 22 34 10" x={34} y={10} progress={progress} />
-          <Route d="M60 50 Q78 14 112 20" x={112} y={20} progress={progress} />
-          <circle cx="60" cy="50" r="10" fill="#4F8CFF" opacity="0.22" />
-          <circle cx="60" cy="50" r="5" fill="#4F8CFF" />
-        </svg>
-        <CardText fact={india} small />
-      </PanelCard>
+    <div className={className}>
+      <ul className="sr-only">
+        <li>Live in 14 to 30 days, or 24 hours with Express</li>
+        <li>Replies within 24 hours, from the people who build it</li>
+        <li>Based in India, working with clients worldwide</li>
+      </ul>
+      <div ref={boxRef} className="flex h-full items-end justify-center">
+        {size > 0 && (
+          <Folder
+            label="Veltix in short"
+            color="#4F8CFF"
+            size={size}
+            open={open}
+            onOpenChange={setOpen}
+            closeOnOutsideClick={false}
+            draggable={canDrag} // on touch screens dragging would block scrolling
+            spreadGap={7}
+            bounce={0.45}
+            tilt={0.5}
+            tabPosition="left"
+            className="font-sans"
+            style={{ marginBottom: 14 * size }}
+          >
+            <LaunchPaper key="launch" />
+            <ReplyPaper key="reply" />
+            <PlacePaper key="place" />
+          </Folder>
+        )}
+      </div>
     </div>
   );
 }
@@ -188,14 +190,15 @@ function Manifesto() {
 
   return (
     <div ref={pinRef} className={`relative ${reduceMotion ? "" : "h-[210svh] lg:h-[260svh]"}`}>
-      <div className={`${reduceMotion ? "py-24" : "sticky top-0 h-[100svh] pb-5 pt-[88px] [@media(max-height:700px)]:pb-3.5 [@media(max-height:700px)]:pt-20 md:!py-0"} flex flex-col justify-center`}>
-        <div className="container mx-auto flex min-h-0 flex-1 flex-col px-5 md:block md:flex-none md:px-12">
-          <p className="mb-3 font-sans text-sm text-muted-foreground md:mb-8">About</p>
+      <div className={`${reduceMotion ? "py-24" : "sticky top-0 h-[100svh] pb-5 pt-[88px] [@media(max-height:700px)]:pb-3.5 [@media(max-height:700px)]:pt-20 lg:!pb-0 lg:!pt-16"} flex flex-col justify-center`}>
+        <div className="container mx-auto flex min-h-0 flex-1 flex-col px-5 md:px-12 lg:grid lg:flex-none lg:grid-cols-[minmax(0,1fr)_minmax(0,clamp(340px,37vw,560px))] lg:items-center lg:gap-10">
+          <div>
+          <p className="mb-3 font-sans text-sm text-muted-foreground lg:mb-8">About</p>
           {/* Screen readers get the sentence once, as plain text */}
           <h2 className="sr-only">{plain}</h2>
           <p
             aria-hidden="true"
-            className="max-w-[24ch] font-display text-[clamp(23px,min(8.7vw,4.35svh),38px)] font-medium leading-[1.06] tracking-[-0.03em] md:text-5xl lg:max-w-[21ch] lg:text-[clamp(56px,5.4vw,92px)]"
+            className="max-w-[24ch] font-display text-[clamp(23px,min(8.7vw,4.35svh),38px)] font-medium leading-[1.06] tracking-[-0.03em] md:text-5xl lg:max-w-[18ch] lg:text-[clamp(44px,min(4.5vw,8.4svh),80px)]"
           >
             {tokens.map((tok, i) =>
               tok === "{site}" || tok === "{phone}" ? (
@@ -205,12 +208,8 @@ function Manifesto() {
               ),
             )}
           </p>
-          <PhoneFacts progress={progress} />
-          <div className="hidden md:mt-14 md:grid md:grid-cols-3 md:gap-8">
-            {FACTS.map((f, i) => (
-              <Fact key={f.title} fact={f} i={i} progress={progress} />
-            ))}
           </div>
+          <FactsFolder progress={progress} className="mt-5 min-h-[190px] flex-1 lg:mt-0 lg:h-[min(560px,64svh)]" />
         </div>
       </div>
     </div>

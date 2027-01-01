@@ -10,8 +10,9 @@ import {
 
 // Timing, in seconds. The hero reads HERO_START so its headline begins
 // rising exactly as the curtain lifts.
-const COUNT_TIME = 1.65; // counter runs 000 -> 100
-const EXIT_AT = 1.95; // counter and texts slide out
+const COUNT_TIME = 1.5; // counter runs 000 -> 100, then holds so it can be read
+const EXIT_AT = 2.0; // everything on the loader fades out together
+const EXIT_TIME = 0.25; // fully gone before the curtain moves
 const CURTAIN_AT = 2.25; // columns start lifting
 export const HERO_START = 2.45;
 const DONE_AT = 3.3; // loader removed from the page
@@ -20,8 +21,8 @@ const WORDS = ["Strategy", "Design", "Development", "Launch"];
 const COLUMNS = 5;
 const EASE = [0.76, 0, 0.24, 1] as const;
 
-// Text that sits in a mask, rises in at the start and leaves upward at the end.
-function Masked({
+// Text that rises and fades in. It is never masked, so letters are always whole.
+function Appear({
   children,
   delay = 0,
   className = "",
@@ -31,21 +32,14 @@ function Masked({
   className?: string;
 }) {
   return (
-    <span className={`block overflow-hidden ${className}`}>
-      <motion.span
-        className="block"
-        initial={{ y: "105%" }}
-        animate={{ y: ["105%", "0%", "0%", "-105%"] }}
-        transition={{
-          duration: EXIT_AT + 0.5 - delay,
-          delay,
-          times: [0, 0.5 / (EXIT_AT + 0.5 - delay), (EXIT_AT - delay) / (EXIT_AT + 0.5 - delay), 1],
-          ease: EASE,
-        }}
-      >
-        {children}
-      </motion.span>
-    </span>
+    <motion.span
+      className={`block ${className}`}
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.45, delay, ease: EASE }}
+    >
+      {children}
+    </motion.span>
   );
 }
 
@@ -122,15 +116,20 @@ export default function Preloader() {
       ))}
 
       {/* Content sits on the dark curtain */}
-      <div className="absolute inset-0 flex flex-col justify-between px-5 pb-6 pt-6 text-white md:px-12 md:pb-10 md:pt-9">
+      <motion.div
+        className="absolute inset-0 flex flex-col justify-between px-6 pb-[calc(env(safe-area-inset-bottom)+2rem)] pt-7 text-white md:px-12 md:pb-10 md:pt-9"
+        initial={{ opacity: 1 }}
+        animate={{ opacity: 0 }}
+        transition={{ duration: EXIT_TIME, delay: EXIT_AT, ease: "easeOut" }}
+      >
         {/* Top row */}
         <div className="flex items-start justify-between font-sans text-[13px] text-white/55">
-          <Masked className="font-display text-lg font-bold tracking-[0.12em] text-white md:text-xl">
+          <Appear className="font-display text-lg font-bold tracking-[0.12em] text-white md:text-xl">
             VELTIX<span className="text-primary">.</span>
-          </Masked>
-          <Masked delay={0.08} className="hidden text-right sm:block">
+          </Appear>
+          <Appear delay={0.08} className="hidden text-right sm:block">
             Design and development studio
-          </Masked>
+          </Appear>
         </div>
 
         {/* Middle: logo mark that slowly turns */}
@@ -138,52 +137,47 @@ export default function Preloader() {
           <motion.img
             src="/veltix-main-logo.png"
             alt=""
-            className="h-14 w-14 object-contain md:h-16 md:w-16"
+            className="h-[72px] w-[72px] object-contain md:h-16 md:w-16"
             initial={{ opacity: 0, scale: 0.6, rotate: -90 }}
-            animate={{ opacity: [0, 1, 1, 0], scale: [0.6, 1, 1, 0.8], rotate: [-90, 0, 0, 30] }}
-            transition={{ duration: EXIT_AT + 0.3, times: [0, 0.25, 0.85, 1], ease: EASE }}
+            animate={{ opacity: 1, scale: 1, rotate: 0 }}
+            transition={{ duration: 0.6, ease: EASE }}
           />
         </div>
 
-        {/* Bottom: big counter on the left, changing word on the right */}
+        {/* Bottom: big counter with the changing word. On phones the word sits
+            above the number, so long words like "Development" always fit. */}
         <div>
-          <div className="flex items-end justify-between gap-4">
-            <Masked delay={0.05} className="leading-[0.82]">
-              <span className="font-display text-[clamp(96px,26vw,260px)] font-medium tabular-nums tracking-[-0.05em]">
+          <div className="flex flex-col-reverse items-start gap-7 md:flex-row md:items-end md:justify-between md:gap-4">
+            <Appear delay={0.05} className="leading-[0.8]">
+              <span className="font-display text-[clamp(96px,35vw,260px)] md:text-[clamp(96px,26vw,260px)] font-medium tabular-nums tracking-[-0.05em]">
                 <motion.span>{digits}</motion.span>
               </span>
-            </Masked>
+            </Appear>
 
-            <div className="mb-[0.6em] text-right font-sans text-[13px] md:mb-6 md:text-base">
-              <Masked delay={0.12} className="text-white/45">
+            <div className="font-sans text-[15px] md:text-right md:mb-6 md:text-base">
+              <Appear delay={0.12} className="text-white/65">
                 Now loading
-              </Masked>
-              <Masked delay={0.15}>
-              <span className="block h-[1.4em] overflow-hidden">
+              </Appear>
+              <Appear delay={0.15}>
                 <motion.span
                   key={word}
-                  className="block font-display text-[22px] font-medium tracking-[-0.02em] text-white md:text-[32px]"
-                  initial={{ y: "100%" }}
-                  animate={{ y: "0%" }}
-                  transition={{ duration: 0.4, ease: EASE }}
+                  className="mt-1 block font-display text-[34px] font-medium leading-tight tracking-[-0.02em] text-white md:text-[32px]"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.25, ease: "easeOut" }}
                 >
                   {WORDS[word]}
                 </motion.span>
-              </span>
-              </Masked>
+              </Appear>
             </div>
           </div>
 
           {/* Progress line */}
-          <motion.div
-            className="mt-4 h-px w-full bg-white/10"
-            animate={{ opacity: [1, 1, 0] }}
-            transition={{ duration: EXIT_AT + 0.2, times: [0, 0.9, 1] }}
-          >
+          <div className="mt-7 h-0.5 w-full overflow-hidden rounded-full bg-white/10 md:mt-4 md:h-px">
             <motion.div className="h-full origin-left bg-primary" style={{ scaleX: bar }} />
-          </motion.div>
+          </div>
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 }

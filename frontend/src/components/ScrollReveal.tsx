@@ -14,7 +14,9 @@ interface ScrollRevealProps {
   containerClassName?: string;
   textClassName?: string;
   rotationEnd?: string;
+  wordAnimationStart?: string;
   wordAnimationEnd?: string;
+  scrub?: boolean | number;
 }
 
 const ScrollReveal: React.FC<ScrollRevealProps> = ({
@@ -27,7 +29,9 @@ const ScrollReveal: React.FC<ScrollRevealProps> = ({
   containerClassName = '',
   textClassName = '',
   rotationEnd = 'bottom bottom',
-  wordAnimationEnd = 'bottom bottom'
+  wordAnimationStart = 'top bottom-=20%',
+  wordAnimationEnd = 'bottom bottom',
+  scrub = true
 }) => {
   const containerRef = useRef<HTMLHeadingElement>(null);
 
@@ -63,7 +67,7 @@ const ScrollReveal: React.FC<ScrollRevealProps> = ({
           scroller,
           start: 'top bottom',
           end: rotationEnd,
-          scrub: true
+          scrub
         }
       }
     );
@@ -80,9 +84,9 @@ const ScrollReveal: React.FC<ScrollRevealProps> = ({
         scrollTrigger: {
           trigger: el,
           scroller,
-          start: 'top bottom-=20%',
+          start: wordAnimationStart,
           end: wordAnimationEnd,
-          scrub: true
+          scrub
         }
       }
     );
@@ -98,9 +102,9 @@ const ScrollReveal: React.FC<ScrollRevealProps> = ({
           scrollTrigger: {
             trigger: el,
             scroller,
-            start: 'top bottom-=20%',
+            start: wordAnimationStart,
             end: wordAnimationEnd,
-            scrub: true
+            scrub
           }
         }
       );
@@ -111,7 +115,7 @@ const ScrollReveal: React.FC<ScrollRevealProps> = ({
     // Added for Veltix: the original killed EVERY ScrollTrigger on the
     // page here. ctx.revert() removes only the ones created above.
     return () => ctx.revert();
-  }, [scrollContainerRef, enableBlur, baseRotation, baseOpacity, rotationEnd, wordAnimationEnd, blurStrength]);
+  }, [scrollContainerRef, enableBlur, baseRotation, baseOpacity, rotationEnd, wordAnimationStart, wordAnimationEnd, scrub, blurStrength]);
 
   return (
     // Added for Veltix: a <span> instead of <p> (a <p> inside <h2> is

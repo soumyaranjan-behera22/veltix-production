@@ -17,3 +17,6 @@ export const TAP_THALI_URL = "https://tapthali-site.veltixagency.workers.dev";
 // Pricing buttons send this event so Contact knows which plan
 // the visitor came from.
 export const PLAN_EVENT = "veltix:plan";
+
+// "Get a free demo" buttons send this, so Contact opens on Tap Thali.
+export const DEMO_EVENT = "veltix:demo";

@@ -24,37 +24,86 @@ const LINES = [
   { text: "that win.", className: "text-[#6b6b6b]" },
 ];
 
-// STEP 5: the showreel. When your video is ready, put the MP4 in
-// frontend/public/ and set video to "/your-file.mp4". Until then the
-// poster image is shown instead.
-const REEL = {
-  video: "",
-       poster: "/hero-visual.webp",
-     caption: "Code, design, live: how every Veltix site is built",
-};
+// The two things Veltix makes. The word in the headline, the picture and its
+// caption all change together, so the hero shows both.
+// For a video, put the MP4 in frontend/public/ and set video to "/your-file.mp4".
+const OFFERS = [
+  {
+    word: "websites",
+    video: "",
+    poster: "/hero-visual.webp",
+    action: "View work",
+    open: () => scrollToSection("#work"),
+    caption: "Code, design, live: how every Veltix site is built",
+  },
+  {
+    word: "products",
+    video: "",
+    poster: "/hero-products.webp",
+    action: "See Tap Thali",
+    open: () => window.open(TAP_THALI_URL, "_blank", "noopener,noreferrer"),
+    caption: "Tap Thali: QR ordering by Veltix",
+  },
+];
+const FIRST_SWAP = 2.6; // seconds after the headline starts, for the first change
+const SWAP_EVERY = 3.5; // seconds each one stays on screen after that
 
-// Plays the video if one is set, otherwise shows the poster image.
-function ReelMedia({ className = "" }: { className?: string }) {
-  if (REEL.video) {
-    return (
-      <video
-        src={REEL.video}
-        poster={REEL.poster}
-        autoPlay
-        muted
-        loop
-        playsInline
-        preload="metadata"
-        className={`h-full w-full object-cover ${className}`}
-      />
-    );
-  }
+// All pictures sit on top of each other; the current one fades in.
+function ReelMedia({ current }: { current: number }) {
   return (
-    <img
-      src={REEL.poster}
-      alt=""
-      className={`h-full w-full object-cover object-top ${className}`}
-    />
+    <span className="relative block h-full w-full">
+      {OFFERS.map((offer, i) => {
+        const className = `absolute inset-0 h-full w-full object-cover object-top transition-opacity duration-700 motion-reduce:transition-none ${
+          i === current ? "opacity-100" : "opacity-0"
+        }`;
+        return offer.video ? (
+          <video
+            key={offer.word}
+            src={offer.video}
+            poster={offer.poster}
+            autoPlay
+            muted
+            loop
+            playsInline
+            preload="metadata"
+            className={className}
+          />
+        ) : (
+          <img key={offer.word} src={offer.poster} alt="" className={className} />
+        );
+      })}
+    </span>
+  );
+}
+
+// The headline word. The new one rises in from below as the old one leaves
+// upward. The old word is out of the layout, so the frame hugs the new one.
+function SwapWord({ current }: { current: number }) {
+  const [words, setWords] = useState({ now: current, before: -1 });
+  if (words.now !== current) setWords({ now: current, before: words.now });
+  return (
+    <span className="relative inline-block">
+      {words.before >= 0 && (
+        <motion.span
+          key={`out-${words.before}`}
+          className="absolute left-0 top-0"
+          initial={{ y: "0%" }}
+          animate={{ y: "-130%" }}
+          transition={{ duration: 0.6, ease: EASE }}
+        >
+          {OFFERS[words.before].word}
+        </motion.span>
+      )}
+      <motion.span
+        key={`in-${words.now}`}
+        className="inline-block"
+        initial={words.before >= 0 ? { y: "130%" } : false}
+        animate={{ y: "0%" }}
+        transition={{ duration: 0.6, ease: EASE }}
+      >
+        {OFFERS[words.now].word}
+      </motion.span>
+    </span>
   );
 }
 
@@ -133,6 +182,12 @@ export default function Hero() {
   const [box, setBox] = useState({ x: 0, y: 0, w: 0, h: 0 });
   const [showFrame, setShowFrame] = useState(false);
 
+  // Which offer is showing. It swaps on a timer while the hero is at rest and
+  // stops once the visitor scrolls, so nothing changes mid-animation.
+  const [offer, setOffer] = useState(0);
+  const [scrolled, setScrolled] = useState(false);
+  const swapped = useRef(false);
+
   // Scroll moment
   const sectionRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -149,6 +204,11 @@ export default function Hero() {
     target: sectionRef,
     offset: ["start start", "end start"],
   });
+
+  useMotionValueEvent(p, "change", (v) =>
+    // On phones nothing is pinned, so keep swapping until the headline is gone.
+    setScrolled(v > (isDesktop ? 0.02 : 0.5)),
+  );
 
   // Desktop: the section is 220svh tall and the stage is sticky,
   // so the pill has 0 to 0.45 of progress to grow to full screen.
@@ -205,6 +265,25 @@ export default function Hero() {
     };
   }, [T0]);
 
+  useEffect(() => {
+    if (reduceMotion || scrolled) return;
+    let id: ReturnType<typeof setInterval> | undefined;
+    const swap = () => {
+      if (document.hidden) return;
+      swapped.current = true;
+      setOffer((o) => (o + 1) % OFFERS.length);
+      setActive(1);
+    };
+    const start = setTimeout(() => {
+      swap();
+      id = setInterval(swap, SWAP_EVERY * 1000);
+    }, swapped.current ? SWAP_EVERY * 1000 : (T0 + FIRST_SWAP) * 1000);
+    return () => {
+      clearTimeout(start);
+      clearInterval(id);
+    };
+  }, [reduceMotion, scrolled, T0]);
+
   // Measure the active line so the frame hugs its real rendered size.
   useLayoutEffect(() => {
     const measure = () => {
@@ -213,14 +292,16 @@ export default function Hero() {
       if (!head || !line) return;
       const h = head.getBoundingClientRect();
       const r = line.getBoundingClientRect();
-      setBox({ x: r.left - h.left, y: r.top - h.top, w: r.width, h: r.height });
+      // Words with a tail, like the p in "products", need a slightly taller frame.
+      const tail = active === 1 && /[gjpqy]/.test(OFFERS[offer].word) ? r.height * 0.09 : 0;
+      setBox({ x: r.left - h.left, y: r.top - h.top, w: r.width, h: r.height + tail });
     };
     measure();
     const ro = new ResizeObserver(measure);
     if (headRef.current) ro.observe(headRef.current);
     document.fonts?.ready.then(measure);
     return () => ro.disconnect();
-  }, [active]);
+  }, [active, offer]);
 
   // Measure where the pill and card sit, so the scroll moment starts
   // exactly from them. Re-measured after the reveal and on every resize.
@@ -330,6 +411,7 @@ export default function Hero() {
 
         <h1
           ref={headRef}
+          aria-label="We build websites and products that win."
           onPointerDown={(e) => (lastPointer.current = e.pointerType)}
           onClick={() => {
             if (lastPointer.current !== "mouse") {
@@ -347,22 +429,26 @@ export default function Hero() {
                 onPointerEnter={(e) => {
                   if (e.pointerType === "mouse") setActive(i);
                 }}
-                className="interactive pointer-events-auto relative inline-block overflow-hidden pb-[0.06em] align-top"
+                className={`interactive pointer-events-auto relative inline-block pb-[0.06em] align-top ${
+                  // The swapping line is masked a little wider and lower, so the
+                  // tail of the "p" and a leaving longer word aren't cut off.
+                  i === 1 ? "[clip-path:inset(0_-1em_-0.13em_0)]" : "overflow-hidden"
+                }`}
               >
                 <motion.span
                   className="inline-block"
-                  initial={{ y: reduceMotion ? "0%" : "110%" }}
+                  initial={{ y: reduceMotion ? "0%" : "125%" }}
                   animate={{ y: "0%" }}
                   transition={{ duration: 0.8, delay: T0 + i * 0.12, ease: EASE }}
                 >
-                  {line.text}
+                  {i === 1 ? <SwapWord current={offer} /> : line.text}
                   {i === 0 && (
                     <span
                       ref={pillRef}
-                      onClick={() => scrollToSection("#work")}
+                      onClick={OFFERS[offer].open}
                       className="interactive ml-[0.22em] hidden h-[0.72em] w-[1.9em] overflow-hidden rounded-full bg-[#15213a] align-[-0.02em] lg:inline-block"
                     >
-                      <ReelMedia />
+                      <ReelMedia current={offer} />
                     </span>
                   )}
                 </motion.span>
@@ -399,16 +485,16 @@ export default function Hero() {
         <motion.button
           ref={cardRef}
           type="button"
-          onClick={() => scrollToSection("#work")}
+          onClick={OFFERS[offer].open}
           initial={{ opacity: 0, y: reduceMotion ? 0 : 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, delay: T0 + 0.4 }}
           style={reduceMotion ? { borderRadius: 20 } : { scale: cardScale, borderRadius: cardRadius }}
           className="interactive pointer-events-auto relative mt-8 block aspect-video w-full overflow-hidden border border-white/10 bg-[#15213a] text-left [@media(max-height:700px)]:aspect-[21/9] lg:hidden"
         >
-          <ReelMedia />
+          <ReelMedia current={offer} />
           <span className="absolute inset-x-0 bottom-0 flex items-end justify-between bg-gradient-to-t from-black/75 to-transparent px-3.5 pb-3 pt-10 font-sans">
-            <span className="text-xs text-white/90">{REEL.caption}</span>
+            <span className="text-xs text-white/90">{OFFERS[offer].caption}</span>
             <span className="flex h-[34px] w-[34px] items-center justify-center rounded-full bg-black/70">
               <ArrowUpRight className="h-4 w-4 text-white" />
             </span>
@@ -422,8 +508,8 @@ export default function Hero() {
             transition={{ duration: 0.6, delay: T0 + 0.45 }}
             className="max-w-[34ch] font-sans text-base leading-[1.5] text-muted-foreground lg:text-lg"
           >
-            We design and build fast, conversion-focused websites for startups
-            and creators.
+            Fast websites for startups and creators. QR&nbsp;ordering for
+            cafes and restaurants.
           </motion.p>
 
           <motion.div
@@ -505,19 +591,19 @@ export default function Hero() {
             style={{ x: mediaX, y: mediaY, scale: mediaScale }}
             className="absolute inset-0 origin-top-left will-change-transform"
           >
-            <ReelMedia />
+            <ReelMedia current={offer} />
           </motion.div>
           <motion.div
             style={{ opacity: expCaption }}
             className="absolute inset-x-0 bottom-0 flex items-end justify-between bg-gradient-to-t from-black/70 to-transparent px-12 pb-10 pt-24 font-sans"
           >
-            <span className="text-base text-white/90">{REEL.caption}</span>
+            <span className="text-base text-white/90">{OFFERS[offer].caption}</span>
             <button
               type="button"
-              onClick={() => scrollToSection("#work")}
+              onClick={OFFERS[offer].open}
               className="interactive flex h-11 items-center gap-2 rounded-full bg-white px-5 text-sm font-medium text-black"
             >
-              View case <ArrowUpRight className="h-4 w-4" />
+              {OFFERS[offer].action} <ArrowUpRight className="h-4 w-4" />
             </button>
           </motion.div>
         </motion.div>
