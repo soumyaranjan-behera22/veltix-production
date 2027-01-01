@@ -1,204 +1,237 @@
-import { useEffect, useRef, useState } from "react";
-import { animate, motion, useReducedMotion } from "framer-motion";
-import { ArrowLeftRight, ArrowUpRight } from "lucide-react";
-import { useScrollInView } from "@/lib/useScrollInView";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useReducedMotion } from "framer-motion";
+import { ArrowUpRight } from "lucide-react";
+import PeelSheet, { type Peel } from "@/components/PeelSheet";
 import { scrollToSection } from "@/lib/smoothscroll";
-import ScrollReveal from "@/components/ScrollReveal";
 
-// Pins sit on the images at these positions (percent of width and height).
-// Blue pins are on the Veltix page, orange pins on the template page.
-const VELTIX_POINTS = [
-  { label: "One clear action", x: 5.5, y: 84 },
-  { label: "Text you can read without zooming", x: 5.5, y: 72 },
-  { label: "Nothing covering the page", x: 5.5, y: 31 },
-];
-const TEMPLATE_POINTS = [
-  { label: "A pop-up before you've seen anything", x: 92.5, y: 37.5 },
-  { label: "Tiny text in a generic greeting", x: 92.5, y: 53.5 },
-  { label: "Three buttons fighting for attention", x: 92.5, y: 64 },
-];
+// "Same page. Two builds.": the template is stuck on like a sticker. Scrolling
+// peels it off and the page Veltix would build is underneath.
+// Pictures: public/compare/{template,veltix}-{phone,wide}.webp
 
-function Pin({ n, x, y, tone }: { n: number; x: number; y: number; tone: "veltix" | "template" }) {
+// A callout pops up once its spot on the page is uncovered.
+// spot = where that is; the rest places the callout on the page (phone, desktop).
+const CALLOUTS = [
+  { text: "One clear action", phone: { spot: [0.6, 0.9], at: "right-[-7%] top-[80%] rotate-[4deg]" }, wide: { spot: [0.25, 0.65], at: "left-[24%] top-[69%] rotate-[-3deg]" } },
+  { text: "Nothing covering the page", phone: { spot: [0.45, 0.52], at: "left-[-9%] top-[43.5%] rotate-[-4deg]" }, wide: { spot: [0.72, 0.5], at: "right-[-3%] top-[25%] rotate-[3deg]" } },
+  { text: "Text you can read", phone: { spot: [0.45, 0.24], at: "right-[-7%] top-[35.5%] rotate-[3deg]" }, wide: { spot: [0.3, 0.3], at: "left-[21%] top-[12.5%] rotate-[-3deg]" } },
+];
+const ABOUT = "Both pages sell the same coffee. One was assembled from a template, the other was designed for a single brand. That difference is what we build.";
+const GEIST = { fontFamily: "Geist, sans-serif", "--app-font-display": "Geist, sans-serif" } as CSSProperties;
+
+// Parts of the scroll: a short hold, the peel, then a rest on the finished page
+const FROM = 0.05;
+const TO = 0.8;
+const clamp = (v: number) => Math.min(1, Math.max(0, v));
+const ease = (v: number) => (v < 0.5 ? 2 * v * v : 1 - (-2 * v + 2) ** 2 / 2) * 0.55 + v * 0.45;
+
+function Cta({ tone }: { tone: "dark" | "light" }) {
   return (
-    <span
-      aria-hidden="true"
-      style={{ left: `${x}%`, top: `${y}%` }}
-      className={`absolute flex h-6 w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full font-sans text-xs font-semibold shadow-[0_2px_8px_rgba(0,0,0,0.4)] ${
-        tone === "veltix" ? "bg-primary text-white" : "bg-[#ffb020] text-[#1a1a1a]"
+    <button
+      type="button"
+      onClick={() => scrollToSection("#contact")}
+      className={`interactive group flex h-[54px] w-full items-center justify-center gap-2 rounded-[18px] px-6 text-base font-semibold tracking-[-0.02em] transition-transform active:scale-[0.97] sm:w-fit lg:h-[60px] lg:px-7 lg:text-[17px] ${
+        tone === "dark" ? "bg-[#0a0a0a] text-white" : "bg-[#F6B21A] text-[#0a0a0a]"
       }`}
     >
-      {n}
-    </span>
+      Get a page like this
+      <ArrowUpRight className="h-5 w-5 transition-transform duration-300 group-hover:rotate-45" aria-hidden="true" />
+    </button>
   );
 }
 
-function CompareSlider({ inView }: { inView: boolean }) {
-  const reduceMotion = useReducedMotion();
-  const boxRef = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState(62); // percent of the width showing Veltix
-  const dragging = useRef(false);
-  const touched = useRef(false);
-
-  const moveTo = (clientX: number) => {
-    const box = boxRef.current;
-    if (!box) return;
-    const r = box.getBoundingClientRect();
-    const p = ((clientX - r.left) / r.width) * 100;
-    setPos(Math.max(3, Math.min(97, p)));
-  };
-
-  // One-time nudge when the slider first appears, so people know it moves.
-  // Skipped if they've already touched it or prefer reduced motion.
-  useEffect(() => {
-    if (!inView || reduceMotion || touched.current) return;
-    const seq = [45, 75, 62];
-    let i = 0;
-    let controls: ReturnType<typeof animate> | undefined;
-    const next = (from: number) => {
-      if (i >= seq.length || touched.current) return;
-      const to = seq[i++];
-      controls = animate(from, to, {
-        duration: 0.5,
-        ease: [0.76, 0, 0.24, 1],
-        onUpdate: setPos,
-        onComplete: () => next(to),
-      });
-    };
-    const t = setTimeout(() => next(62), 600);
-    return () => {
-      clearTimeout(t);
-      controls?.stop();
-    };
-  }, [inView, reduceMotion]);
-
-  const veltixSide = pos >= 50;
-  const points = veltixSide ? VELTIX_POINTS : TEMPLATE_POINTS;
-
-  return (
-    <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)] lg:items-center lg:gap-16">
-      <div
-        ref={boxRef}
-        role="slider"
-        tabIndex={0}
-        aria-label="Compare a template website with a Veltix website"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(pos)}
-        aria-valuetext={veltixSide ? "Showing mostly the Veltix version" : "Showing mostly the template version"}
-        onPointerDown={(e) => {
-          touched.current = true;
-          dragging.current = true;
-          e.currentTarget.setPointerCapture(e.pointerId);
-          moveTo(e.clientX);
-        }}
-        onPointerMove={(e) => dragging.current && moveTo(e.clientX)}
-        onPointerUp={() => (dragging.current = false)}
-        onPointerCancel={() => (dragging.current = false)}
-        onKeyDown={(e) => {
-          if (e.key === "ArrowLeft") setPos((p) => Math.max(3, p - 5));
-          if (e.key === "ArrowRight") setPos((p) => Math.min(97, p + 5));
-        }}
-        // pan-y: vertical swipes still scroll the page; sideways drags move the slider.
-        style={{ touchAction: "pan-y" }}
-        className="interactive relative mx-auto aspect-[4/5] w-full max-w-[560px] cursor-ew-resize select-none overflow-hidden rounded-3xl border border-white/10 outline-none focus-visible:ring-2 focus-visible:ring-primary"
-      >
-        {/* Template page underneath */}
-        <img src="/compare/template.webp" alt="" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
-        {TEMPLATE_POINTS.map((p, i) => (
-          <Pin key={p.label} n={i + 1} x={p.x} y={p.y} tone="template" />
-        ))}
-
-        {/* Veltix page on top, cut off at the handle */}
-        <div className="absolute inset-0" style={{ clipPath: `inset(0 ${100 - pos}% 0 0)` }}>
-          <img src="/compare/veltix.webp" alt="" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
-          {VELTIX_POINTS.map((p, i) => (
-            <Pin key={p.label} n={i + 1} x={p.x} y={p.y} tone="veltix" />
-          ))}
-        </div>
-
-        {/* Labels */}
-        <span className="absolute bottom-3 left-3 rounded-full bg-black/70 px-3 py-1 font-sans text-xs text-[#85B7EB]">Veltix</span>
-        <span className="absolute bottom-3 right-3 rounded-full bg-black/70 px-3 py-1 font-sans text-xs text-white/80">Template</span>
-
-        {/* Handle */}
-        <div className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-white" style={{ left: `${pos}%` }}>
-          <span className="absolute left-1/2 top-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white text-black shadow-[0_2px_12px_rgba(0,0,0,0.4)]">
-            <ArrowLeftRight className="h-5 w-5" />
-          </span>
-        </div>
-      </div>
-
-      {/* Legend: switches to whichever side is showing more */}
-      <div aria-live="polite">
-        <p className="font-sans text-sm text-muted-foreground">
-          {veltixSide ? "What makes the difference" : "What goes wrong"}
-        </p>
-        <ul className="mt-3">
-          {points.map((p, i) => (
-            <li key={p.label} className="flex items-center gap-4 border-t border-white/10 py-4 last:border-b">
-              <span
-                className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full font-sans text-xs font-semibold ${
-                  veltixSide ? "bg-primary text-white" : "bg-[#ffb020] text-[#1a1a1a]"
-                }`}
-              >
-                {i + 1}
-              </span>
-              <span className="font-display text-lg font-medium tracking-[-0.01em] text-white md:text-2xl">{p.label}</span>
-            </li>
-          ))}
-        </ul>
-        <p className="mt-6 max-w-[40ch] font-sans text-base leading-relaxed text-muted-foreground">
-          Both pages sell the same coffee. One was assembled from a template; one was
-          designed for a single brand. That difference is what we build.
-        </p>
-        <button
-          type="button"
-          onClick={() => scrollToSection("#contact")}
-          className="interactive group mt-8 flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-primary px-6 font-sans text-[15px] font-medium text-white sm:w-fit sm:rounded-full"
-        >
-          Get the right side
-          <ArrowUpRight className="h-4 w-4 transition-transform duration-300 group-hover:rotate-45" />
-        </button>
-      </div>
-    </div>
-  );
-}
+const Title = () => (
+  <h2 className="relative z-20 font-display text-[clamp(38px,11.6vw,64px)] font-semibold leading-[0.95] tracking-[-0.055em] text-[#0a0a0a] lg:text-[clamp(52px,min(5.4vw,10.5svh),96px)]">
+    Same page.
+    <br />
+    Two builds.
+  </h2>
+);
 
 export default function WhyVeltix() {
-  const reduceMotion = useReducedMotion();
-  const { ref: gridRef, inView: gridInView } = useScrollInView({ threshold: 0.2, triggerOnce: true });
+  const still = useReducedMotion();
+  const [wide, setWide] = useState(() => window.matchMedia("(min-width: 1024px)").matches);
+  const [near, setNear] = useState(false); // the sheet is only built when the section comes close
+  const [stuck, setStuck] = useState(true); // plain picture of the template, until the sheet is ready
+  const [found, setFound] = useState([false, false, false]);
+  const [done, setDone] = useState(false);
+  const track = useRef<HTMLDivElement>(null);
+  const page = useRef<HTMLButtonElement>(null);
+  const plain = useRef<HTMLImageElement>(null);
+  const peel = useRef<Peel | null>(null);
+  const wake = useRef(() => {});
+  const foundRef = useRef(found);
+  const size = wide ? "wide" : "phone";
 
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const update = () => setWide(mq.matches);
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+
+  useEffect(() => {
+    const el = track.current;
+    if (!el || still) return;
+    let raf = 0;
+    let last = 0;
+    let at = -1;
+    let lift = 0;
+    let time = 0;
+    let visible = false;
+    let over = false;
+    let gone = false;
+    const frame = (now: number) => {
+      raf = 0;
+      const ms = last ? Math.min(now - last, 50) : 16;
+      last = now;
+      time += ms / 1000;
+      const box = el.getBoundingClientRect();
+      const vh = window.innerHeight;
+      const goal = clamp((-box.top / Math.max(1, box.height - vh) - FROM) / (TO - FROM));
+      at = at < 0 ? goal : at + (goal - at) * (1 - Math.exp(-ms / 75));
+      if (Math.abs(goal - at) < 0.0005) at = goal;
+      // One corner comes up as the section arrives, and breathes a little while it waits
+      const up = box.top < vh * 0.45 ? (over ? 1.5 : 1) : 0;
+      lift += (up - lift) * (1 - Math.exp(-ms / 260));
+      const waiting = at < 0.02 && visible;
+      const amount = ease(at);
+      peel.current?.set(amount, lift * (1 + (waiting ? Math.sin(time * 2.1) * 0.09 : 0)));
+      if (!peel.current && plain.current) plain.current.style.opacity = String(1 - amount);
+      if (gone !== at > 0.97) setDone((gone = at > 0.97));
+      if (at !== goal || waiting || Math.abs(up - lift) > 0.004) raf = requestAnimationFrame(frame);
+      else last = 0;
+    };
+    const go = () => {
+      if (!raf && visible) raf = requestAnimationFrame(frame);
+    };
+    wake.current = go;
+    const io = new IntersectionObserver(([e]) => {
+      visible = e.isIntersecting;
+      go();
+    });
+    const early = new IntersectionObserver(([e]) => e.isIntersecting && setNear(true), { rootMargin: "120% 0px" });
+    io.observe(el);
+    early.observe(el);
+    const button = page.current;
+    const enter = (e: PointerEvent) => {
+      over = e.type === "pointerenter" && e.pointerType === "mouse";
+      go();
+    };
+    button?.addEventListener("pointerenter", enter);
+    button?.addEventListener("pointerleave", enter);
+    window.addEventListener("scroll", go, { passive: true });
+    window.addEventListener("resize", go);
+    return () => {
+      cancelAnimationFrame(raf);
+      io.disconnect();
+      early.disconnect();
+      button?.removeEventListener("pointerenter", enter);
+      button?.removeEventListener("pointerleave", enter);
+      window.removeEventListener("scroll", go);
+      window.removeEventListener("resize", go);
+    };
+  }, [still]);
+
+  // Tap the page: peel it off, or stick it back on.
+  const flip = () => {
+    const el = track.current;
+    if (!el) return;
+    const top = el.getBoundingClientRect().top + window.scrollY;
+    const y = top + (el.offsetHeight - window.innerHeight) * (done ? 0 : TO + 0.06);
+    const lenis = (window as unknown as { lenis?: { scrollTo: (y: number, o?: object) => void } }).lenis;
+    if (lenis) lenis.scrollTo(y, { duration: 2 });
+    else window.scrollTo({ top: y, behavior: "smooth" });
+  };
+
+  const check = (uncovered: (x: number, y: number) => boolean) => {
+    const next = CALLOUTS.map((c) => uncovered(c[size].spot[0], c[size].spot[1]));
+    if (next.some((v, i) => v !== foundRef.current[i])) setFound((foundRef.current = next));
+  };
+
+  if (still) {
+    return (
+      <section className="bg-background px-2 py-20 lg:px-3.5" style={GEIST}>
+        <div className="rounded-[34px] bg-[#F6B21A] px-5 pb-8 pt-7 lg:p-12">
+          <Title />
+          <div className="mx-auto mt-8 grid max-w-[1100px] grid-cols-2 gap-3 lg:gap-8">
+            {(["template", "veltix"] as const).map((n) => (
+              <figure key={n}>
+                <img src={`/compare/${n}-${size}.webp`} alt={n === "veltix" ? "The page built by Veltix" : "The same page made from a template"} className="w-full rounded-2xl" />
+                <figcaption className="mt-3 font-semibold text-[#0a0a0a]">{n === "veltix" ? "Veltix" : "Template"}</figcaption>
+              </figure>
+            ))}
+          </div>
+          <p className="mb-6 mt-8 max-w-[46ch] text-base font-medium leading-relaxed text-[#0a0a0a]">{ABOUT}</p>
+          <Cta tone="dark" />
+        </div>
+      </section>
+    );
+  }
+
+  const round = wide ? 22 : 26;
   return (
-    <section className="relative bg-background py-24 md:py-32">
-      <div className="container mx-auto px-6 md:px-12">
-        <p className="mb-4 font-sans text-sm text-muted-foreground">How we're different</p>
-        {reduceMotion ? (
-          <h2 className="font-display text-5xl font-medium leading-[1.02] tracking-[-0.03em] text-white md:text-7xl">
-            Same page. Two builds.
-          </h2>
-        ) : (
-          <ScrollReveal
-            baseOpacity={0.1}
-            baseRotation={3}
-            blurStrength={4}
-            rotationEnd="bottom 60%"
-            wordAnimationEnd="bottom 60%"
-            textClassName="font-display text-5xl font-medium leading-[1.02] tracking-[-0.03em] text-white md:text-7xl"
-          >
-            Same page. Two builds.
-          </ScrollReveal>
-        )}
+    <section className="relative bg-background pt-16 lg:pt-24" style={GEIST}>
+      <div ref={track} className="relative h-[270svh]">
+        <div className="sticky top-0 h-[100svh] min-h-[480px] px-2 pb-2 pt-[70px] lg:px-3.5 lg:pb-3.5 lg:pt-[92px]">
+          <div className="relative flex h-full flex-col overflow-hidden rounded-[34px] bg-[#F6B21A] px-5 pb-6 pt-6 lg:flex-row lg:gap-10 lg:rounded-[44px] lg:p-12">
+            <div className="flex flex-col justify-between lg:w-[34%] lg:shrink-0">
+              <Title />
+              <div className="relative z-20 hidden lg:block">
+                <p className="mb-7 max-w-[34ch] text-[clamp(16px,1.25vw,19px)] font-medium leading-[1.45] tracking-[-0.01em] text-[#0a0a0a]">{ABOUT}</p>
+                <Cta tone="dark" />
+              </div>
+            </div>
 
-        <motion.div
-          ref={gridRef}
-          initial={{ opacity: 0, y: 40 }}
-          animate={gridInView ? { opacity: 1, y: 0 } : {}}
-          transition={{ duration: 0.7, ease: [0.25, 0.46, 0.45, 0.94] }}
-          className="mt-12 md:mt-20"
-        >
-          <CompareSlider inView={gridInView} />
-        </motion.div>
+            {/* The page, as big as the space allows */}
+            <div className="relative mt-5 min-h-0 flex-1 [container-type:size] lg:mt-0">
+              <button
+                ref={page}
+                type="button"
+                onClick={flip}
+                aria-label={done ? "The page built by Veltix. Show the template again" : "A page made from a template. Peel it off to see the Veltix version"}
+                className="interactive absolute left-1/2 top-1/2 h-[min(100cqh,200cqw)] w-[min(100cqw,50cqh)] -translate-x-1/2 -translate-y-1/2 cursor-pointer text-left shadow-[0_30px_60px_-24px_rgba(60,30,0,0.55)] outline-none focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-black lg:h-[min(100cqh,75cqw)] lg:w-[min(100cqw,133.333cqh)]"
+                style={{ borderRadius: round }}
+              >
+                <img src={`/compare/veltix-${size}.webp`} alt="" draggable={false} loading="lazy" className="absolute inset-0 h-full w-full select-none" style={{ borderRadius: round }} />
+                {CALLOUTS.map((c, i) => (
+                  <span key={c.text} className={`absolute z-10 ${c[size].at}`}>
+                    <span
+                      className={`block whitespace-nowrap rounded-full bg-white px-[1em] py-[0.55em] text-[length:clamp(9.5px,calc(min(100cqw,50cqh)*0.049),21px)] font-semibold tracking-[-0.02em] text-[#0a0a0a] shadow-[0_10px_24px_-8px_rgba(0,0,0,0.5)] transition-[transform,opacity] lg:text-[length:clamp(13px,calc(min(100cqw,133cqh)*0.0205),21px)] ${
+                        found[i] ? "scale-100 opacity-100 duration-500 ease-[cubic-bezier(0.34,1.8,0.5,1)]" : "scale-50 opacity-0 duration-200"
+                      }`}
+                    >
+                      {c.text}
+                    </span>
+                  </span>
+                ))}
+                {stuck && <img ref={plain} src={`/compare/template-${size}.webp`} alt="" draggable={false} loading="lazy" className="absolute inset-0 z-20 h-full w-full select-none" style={{ borderRadius: round }} />}
+              </button>
+            </div>
+            {near && (
+              <PeelSheet
+                key={size}
+                src={`/compare/template-${size}.webp`}
+                page={page}
+                round={round}
+                onMove={check}
+                onReady={(p) => {
+                  peel.current = p;
+                  setStuck(!p);
+                  if (!p) setFound((foundRef.current = [true, true, true]));
+                  wake.current();
+                }}
+              />
+            )}
+          </div>
+        </div>
       </div>
+
+      {/* Phones: the words come after the picture */}
+      <div className="px-6 pb-20 pt-10 md:px-12 lg:hidden">
+        <p className="mb-7 max-w-[46ch] text-[17px] font-medium leading-[1.5] tracking-[-0.01em] text-white/75">{ABOUT}</p>
+        <Cta tone="light" />
+      </div>
+      <div className="hidden h-24 lg:block" />
     </section>
   );
 }
