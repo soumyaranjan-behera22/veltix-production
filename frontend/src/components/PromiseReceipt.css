@@ -1,0 +1,30 @@
+/* Geist Mono, SIL Open Font License 1.1 */
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/fonts/geist-mono.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+.receipt { --h: 12.5px; --title: 18.5px; --small: 13px; --word: 17px; --row: 11px; --total: 23px; --zero: 58px; background: #fffdf8; color: #0a0a0a; padding: 24px 22px 30px; }
+.receipt-head, .receipt-row, .receipt-total, .receipt-sign { display: flex; justify-content: space-between; }
+.receipt-head { align-items: baseline; padding-bottom: var(--row); font: 600 var(--h) "Geist Mono", monospace; letter-spacing: -0.04em; }
+.receipt-head span { color: #6d6962; }
+.receipt-row { gap: 16px; padding: var(--row) 0; border-top: 2px dashed rgba(10, 10, 10, 0.18); }
+.receipt-row h3 { font-size: var(--title); font-weight: 600; line-height: 1.14; letter-spacing: -0.03em; text-wrap: balance; }
+.receipt-row p { margin-top: 5px; color: #5d5a55; font-size: var(--small); font-weight: 450; line-height: 1.38; text-wrap: balance; }
+.receipt-row b { padding-top: 2px; font: 700 var(--word) "Geist Mono", monospace; letter-spacing: -0.06em; white-space: nowrap; }
+.receipt-total { align-items: flex-end; padding: var(--row) 0; border-top: 3px solid #0a0a0a; font-weight: 600; }
+.receipt-total p { font-size: var(--total); line-height: 1.05; letter-spacing: -0.035em; }
+.receipt-total b { font-size: var(--zero); font-weight: 600; line-height: 0.8; letter-spacing: -0.06em; }
+.receipt-sign { align-items: flex-end; padding-top: 8px; border-top: 2px dashed rgba(10, 10, 10, 0.18); }
+.receipt-sign svg { display: block; width: 150px; }
+.receipt-stamp { position: relative; display: flex; align-items: center; justify-content: center; width: 66px; height: 66px; border: 3px solid #1f52e0; border-radius: 50%; color: #1f52e0; text-align: center; font-size: 12.5px; font-weight: 700; line-height: 1.02; letter-spacing: -0.03em; }
+.receipt-stamp::after { content: ""; position: absolute; inset: 4px; border: 1.5px solid currentColor; border-radius: 50%; }
+
+@media (min-width: 768px) {
+  .receipt { --h: 17px; --title: 27px; --small: 16.5px; --word: 25px; --row: 16px; --total: 36px; --zero: 96px; padding: 34px 40px 38px; }
+  .receipt-sign { padding-top: 12px; }
+  .receipt-sign svg { width: 210px; }
+  .receipt-stamp { width: 92px; height: 92px; font-size: 17px; }
+}
