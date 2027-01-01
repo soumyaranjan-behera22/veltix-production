@@ -1,0 +1,53 @@
+/* From React Bits (https://reactbits.dev), Copyright (c) 2026 David Haz,
+   MIT + Commons Clause. */
+.option-wheel {
+  --ow-text-color: #a6a6a6;
+  --ow-active-color: #ffffff;
+  --ow-font-size: 3rem;
+  --ow-inset: 80px;
+
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  outline: none;
+  /* Options fade away before the edge, so no word is ever cut in half */
+  -webkit-mask-image: linear-gradient(transparent 2%, #000 30%, #000 70%, transparent 98%);
+  mask-image: linear-gradient(transparent 2%, #000 30%, #000 70%, transparent 98%);
+}
+
+.option-wheel:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.5);
+  outline-offset: -2px;
+  border-radius: 24px;
+}
+
+.option-wheel--dragging {
+  cursor: grabbing;
+}
+
+/* Each option is absolutely centered, then offset along the curve by the
+   rAF loop through transform/opacity/filter, so everything stays in step. */
+.option-wheel__item {
+  position: absolute;
+  top: 50%;
+  left: var(--ow-inset);
+  white-space: nowrap;
+  font-size: var(--ow-font-size);
+  line-height: 1.15;
+  font-weight: 300;
+  letter-spacing: -0.045em;
+  transform-origin: left center;
+  cursor: pointer;
+  will-change: transform, opacity, filter;
+  /* --ow-p goes 0 -> 1 as an option approaches the middle of the wheel */
+  color: color-mix(in srgb, var(--ow-active-color) calc(var(--ow-p, 0) * 100%), var(--ow-text-color));
+}
+
+.option-wheel__item--selected {
+  font-weight: 500;
+}
