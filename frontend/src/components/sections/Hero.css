@@ -40,3 +40,63 @@
     mask-composite: intersect;
   }
 }
+
+/* ---- Buttons ---- */
+.hb {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 54px;
+  border-radius: 18px;
+  padding: 0 20px;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  transition: color 0.35s ease, transform 0.5s cubic-bezier(0.34, 1.8, 0.5, 1);
+}
+.hb:active {
+  transform: scale(0.94);
+  transition: color 0.35s ease, transform 0.12s ease-out;
+}
+.hb:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+.hb-light { background: #fff; color: #0a0a0a; --flood: #0a0a0a; }
+.hb-dark { background: #0a0a0a; color: #fff; --flood: #fff; }
+.hb-light.is-on { color: #fff; }
+.hb-dark.is-on { color: #0a0a0a; }
+.hb-flood {
+  position: absolute;
+  z-index: -1;
+  left: var(--x, 50%);
+  top: var(--y, 50%);
+  width: 220%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--flood);
+  transform: translate(-50%, -50%) scale(0);
+  transition: transform 0.6s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+.hb.is-on .hb-flood { transform: translate(-50%, -50%) scale(1); }
+/* Whole pixels, so the letters land exactly where they started */
+.hb-letter { display: block; height: 24px; overflow: hidden; line-height: 24px; }
+.hb-letter > span { display: block; }
+.hb-letter i { display: block; height: 24px; font-style: normal; }
+.hb-arrow { display: block; position: relative; width: 20px; height: 20px; overflow: hidden; }
+.hb-arrow > span { position: absolute; inset: 0; }
+.hb-arrow svg { position: absolute; inset: 0; width: 20px; height: 20px; }
+.hb-arrow svg + svg { transform: translate(-100%, 100%); }
+@media (max-width: 350px) {
+  .hb { padding: 0 12px; font-size: 15px; }
+}
+@media (min-width: 1024px) {
+  .hb { height: 60px; padding: 0 28px; font-size: 17px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hb, .hb-flood { transition: none; }
+}

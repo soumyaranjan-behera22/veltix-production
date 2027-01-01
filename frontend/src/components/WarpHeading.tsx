@@ -142,13 +142,14 @@ void main() {
 
   // The change: a slanted wave of glass moving left to right. Ahead of it is the
   // old word, behind it the new one. Inside it everything swells like a lens.
-  float swapping = step(0.0001, uSwap) * step(uSwap, 0.9999);
+  float swapping = uSwap > 0.0 ? 1.0 : 0.0;
   float q = uv.x + (uv.y - 0.5) * 0.16 + (n2 - 0.44) * 0.16;
-  float d = (q - mix(-0.34, 1.34, uSwap)) / 0.17;
+  // Starts and ends well outside the headline, so nothing jumps at either end
+  float d = (q - mix(-0.6, 1.6, uSwap)) / 0.17;
   float glass = exp(-d * d) * swapping;
   bend.x -= d * glass * 0.04;
   bend.y -= (uv.y - 0.5) * glass * 0.075 + sin(d * 2.2 + uv.y * 6.0) * glass * 0.006;
-  float next = mix(step(0.5, uSwap), (1.0 - smoothstep(-0.16, 0.16, d)), swapping);
+  float next = (1.0 - smoothstep(-0.16, 0.16, d)) * swapping;
 
   vec2 rest = uv + ambient;
   vec2 total = ambient + bend;
@@ -163,7 +164,7 @@ void main() {
     float k = 1.0 - float(i) / 3.0;
     vec2 at = clamp(rest + bend * (1.0 + CHROMA * (0.5 - glass * 0.3) * k) + split * k, 0.0, 1.0);
     vec4 tap = texture(uNow, at);
-    if (swapping > 0.5) tap = mix(tap, texture(uNext, at), next);
+    if (next > 0.0) tap = mix(tap, texture(uNext, at), next);
     vec3 band = vec3(max(k, 0.0), 1.0 - abs(k), max(-k, 0.0));
     ink += tap.rgb * band;
     cover += tap.a * band;
@@ -177,10 +178,10 @@ void main() {
   fragColor = vec4(color, a) * uReveal;
 }`;
 
-const SWAP_MS = 1700;
+const SWAP_MS = 1800;
 const INTRO_MS = 1600;
 const smooth = (v: number) => v * v * (3 - 2 * v);
-const swapEase = (v: number) => (v < 0.5 ? 4 * v * v * v : 1 - (-2 * v + 2) ** 3 / 2);
+const swapEase = (v: number) => 0.5 - Math.cos(Math.PI * v) / 2;
 
 interface Props {
   before: string;
@@ -323,8 +324,9 @@ export default function WarpHeading({ before, words, after, current, play, class
       lastFrame = now;
       time += ms / 1000;
       // A phone that cannot keep up draws fewer pixels, so the motion stays smooth.
+      // It switches in the middle of a change, where the glass hides it.
       slow = ms > 36 ? slow + 1 : Math.max(0, slow - 1);
-      if (slow > 24 && sharp > 1.25) {
+      if (slow > 24 && sharp > 1.25 && swap > 0.4 && swap < 0.6) {
         sharp = Math.max(1.25, sharp - 0.4);
         slow = 0;
         renderer.dpr = sharp;

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { motion, useMotionValueEvent, useReducedMotion, useScroll, useTransform } from "framer-motion";
-import { ArrowUpRight } from "lucide-react";
 import DriftWall from "@/components/DriftWall";
+import HeroButton from "@/components/HeroButton";
 import WarpHeading from "@/components/WarpHeading";
 import { HERO_START } from "@/components/Preloader";
 import { scrollToSection } from "@/lib/smoothscroll";
@@ -39,7 +39,8 @@ export default function Hero() {
   const T0 = still ? 0 : HERO_START;
   const ref = useRef<HTMLElement>(null);
   const [play, setPlay] = useState(false);
-  const [offer, setOffer] = useState(0);
+  const [beat, setBeat] = useState(0); // goes up by one at every change
+  const offer = beat % WORDS.length;
   const [away, setAway] = useState(false);
   const [wide, setWide] = useState(() => window.matchMedia("(min-width: 1024px)").matches);
   useEffect(() => {
@@ -63,7 +64,7 @@ export default function Hero() {
   useEffect(() => {
     if (!play || still || away) return;
     const id = setInterval(() => {
-      if (!document.hidden) setOffer((o) => (o + 1) % WORDS.length);
+      if (!document.hidden) setBeat((n) => n + 1);
     }, SWAP_EVERY * 1000);
     return () => clearInterval(id);
   }, [play, still, away]);
@@ -72,6 +73,11 @@ export default function Hero() {
     initial: still ? (false as const) : { opacity: 0, y: 20 },
     animate: { opacity: 1, y: 0 },
     transition: { duration: 0.7, delay: T0 + delay, ease: EASE },
+  });
+  const pop = (delay: number) => ({
+    initial: still ? (false as const) : { opacity: 0, y: 34, scale: 0.8 },
+    animate: { opacity: 1, y: 0, scale: 1 },
+    transition: { type: "spring" as const, stiffness: 260, damping: 17, delay: T0 + delay, opacity: { duration: 0.25, delay: T0 + delay } },
   });
   return (
     <section ref={ref} id="hero" style={GEIST} className="hero relative z-10 bg-background p-2 lg:p-3.5">
@@ -93,23 +99,15 @@ export default function Hero() {
             <motion.p {...arrive(0.45)} className="max-w-[330px] text-base lg:max-w-none xl:max-w-[330px] font-medium leading-[1.45] tracking-[-0.01em] text-[#0a0a0a] lg:text-[17px]">
               Fast websites for startups and creators. QR&nbsp;ordering for cafes.
             </motion.p>
-            <motion.div {...arrive(0.55)} className="flex max-w-[520px] gap-2.5 max-[350px]:gap-2 md:max-w-[620px] lg:pointer-events-auto lg:shrink-0">
-              <button
-                type="button"
-                onClick={() => scrollToSection("#contact")}
-                className="interactive group flex h-[54px] flex-1 items-center lg:flex-none justify-center gap-2 whitespace-nowrap rounded-[18px] bg-white px-5 text-base font-semibold max-[350px]:px-3 max-[350px]:text-[15px] tracking-[-0.02em] text-[#0a0a0a] active:scale-[0.98] lg:h-[60px] lg:px-7 lg:text-[17px]"
-              >
-                Start a project
-                <ArrowUpRight className="h-5 w-5 transition-transform duration-300 group-hover:rotate-45" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={() => scrollToSection("#work")}
-                className="interactive flex h-[54px] items-center justify-center whitespace-nowrap rounded-[18px] bg-[#0a0a0a] px-5 text-base font-semibold max-[350px]:px-3 max-[350px]:text-[15px] tracking-[-0.02em] text-white transition-colors hover:bg-[#242424] active:scale-[0.98] lg:h-[60px] lg:px-6 lg:text-[17px]"
-              >
-                See our work
-              </button>
-            </motion.div>
+            {/* The buttons take turns: one rolls its letters each time the word changes */}
+            <div className="flex max-w-[520px] gap-2.5 max-[350px]:gap-2 md:max-w-[620px] lg:pointer-events-auto lg:shrink-0">
+              <motion.div {...pop(0.5)} className="flex-1 lg:flex-none">
+                <HeroButton label="Start a project" tone="light" arrow beat={Math.ceil(beat / 2)} onClick={() => scrollToSection("#contact")} className="w-full" />
+              </motion.div>
+              <motion.div {...pop(0.62)}>
+                <HeroButton label="See our work" tone="dark" beat={Math.floor(beat / 2)} onClick={() => scrollToSection("#work")} />
+              </motion.div>
+            </div>
           </div>
         </div>
 
