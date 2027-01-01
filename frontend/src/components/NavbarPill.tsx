@@ -2,7 +2,7 @@ import { useEffect, useState, type MouseEvent } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { ArrowUpRight, Check, Copy } from "lucide-react";
 import PillNav from "@/components/PillNav";
-import { HERO_START } from "@/components/Preloader";
+import { HERO_START, useOpened } from "@/components/Preloader";
 import { scrollToSection } from "@/lib/smoothscroll";
 import { AGENCY_EMAIL, AVAILABILITY } from "@/lib/site";
 
@@ -126,6 +126,7 @@ function DotsButton({ open, onClick }: { open: boolean; onClick: () => void }) {
 
 export default function NavbarPill() {
   const reduceMotion = useReducedMotion();
+  const opened = useOpened(0.15);
   const active = useActiveSection();
   const time = useIndiaTime();
   const [scrolled, setScrolled] = useState(false);
@@ -213,8 +214,8 @@ export default function NavbarPill() {
          ------------------------------------------------------------------ */}
       <motion.header
         initial={reduceMotion ? false : { opacity: 0, y: -16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.7, delay: reduceMotion ? 0 : HERO_START - 0.2, ease: EASE }}
+        animate={opened ? { opacity: 1, y: 0 } : undefined}
+        transition={{ duration: 0.7, ease: EASE }}
         className="pointer-events-none fixed inset-x-0 top-0 z-[100] hidden lg:block"
       >
         <div className="container mx-auto grid h-24 grid-cols-[1fr_auto_1fr] items-center px-12">
@@ -266,8 +267,8 @@ export default function NavbarPill() {
          ------------------------------------------------------------------ */}
       <motion.header
         initial={reduceMotion ? false : { y: -30, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        transition={{ duration: 0.6, delay: reduceMotion ? 0 : HERO_START - 0.2, ease: EASE }}
+        animate={opened ? { y: 0, opacity: 1 } : undefined}
+        transition={{ duration: 0.6, ease: EASE }}
         className={`fixed z-[110] flex items-center justify-between transition-[top,left,right] duration-500 ease-out lg:hidden ${onHero && !open ? "inset-x-[18px] top-[18px]" : "inset-x-3 top-3"}`}
       >
         <a href="#top" onClick={toTop} aria-label="Veltix, back to top" className="flex items-center gap-2">

@@ -3,7 +3,7 @@ import { motion, useMotionValueEvent, useReducedMotion, useScroll, useTransform 
 import DriftWall from "@/components/DriftWall";
 import HeroButton from "@/components/HeroButton";
 import WarpHeading from "@/components/WarpHeading";
-import { HERO_START } from "@/components/Preloader";
+import { useOpened } from "@/components/Preloader";
 import { scrollToSection } from "@/lib/smoothscroll";
 import { TAP_THALI_URL } from "@/lib/site";
 import "./Hero.css";
@@ -36,9 +36,8 @@ const EASE = [0.16, 1, 0.3, 1] as const;
 
 export default function Hero() {
   const still = useReducedMotion();
-  const T0 = still ? 0 : HERO_START;
   const ref = useRef<HTMLElement>(null);
-  const [play, setPlay] = useState(false);
+  const play = useOpened(); // the opening has dropped its letters into the headline
   const [beat, setBeat] = useState(0); // goes up by one at every change
   const offer = beat % WORDS.length;
   const [away, setAway] = useState(false);
@@ -55,11 +54,6 @@ export default function Hero() {
   // Written as a function so it follows the page in every browser.
   const drift = useTransform(scrollYProgress, (v) => (still ? 0 : v * -90));
 
-  useEffect(() => {
-    const id = setTimeout(() => setPlay(true), T0 * 1000);
-    return () => clearTimeout(id);
-  }, [T0]);
-
   // Change on a timer, but only while the hero is on screen.
   useEffect(() => {
     if (!play || still || away) return;
@@ -71,13 +65,13 @@ export default function Hero() {
 
   const arrive = (delay: number) => ({
     initial: still ? (false as const) : { opacity: 0, y: 20 },
-    animate: { opacity: 1, y: 0 },
-    transition: { duration: 0.7, delay: T0 + delay, ease: EASE },
+    animate: play || still ? { opacity: 1, y: 0 } : { opacity: 0, y: 20 },
+    transition: { duration: 0.7, delay, ease: EASE },
   });
   const pop = (delay: number) => ({
     initial: still ? (false as const) : { opacity: 0, y: 34, scale: 0.8 },
-    animate: { opacity: 1, y: 0, scale: 1 },
-    transition: { type: "spring" as const, stiffness: 260, damping: 17, delay: T0 + delay, opacity: { duration: 0.25, delay: T0 + delay } },
+    animate: play || still ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 34, scale: 0.8 },
+    transition: { type: "spring" as const, stiffness: 260, damping: 17, delay, opacity: { duration: 0.25, delay } },
   });
   return (
     <section ref={ref} id="hero" style={GEIST} className="hero relative z-10 bg-background p-2 lg:p-3.5">
@@ -96,15 +90,15 @@ export default function Hero() {
           </h1>
 
           <div className="mt-4 flex flex-col gap-5 lg:mt-[3svh] lg:gap-4 xl:mt-[4.5svh] xl:flex-row-reverse xl:items-center xl:justify-end xl:gap-7">
-            <motion.p {...arrive(0.45)} className="max-w-[330px] text-base lg:max-w-none xl:max-w-[330px] font-medium leading-[1.45] tracking-[-0.01em] text-[#0a0a0a] lg:text-[17px]">
+            <motion.p {...arrive(0.3)} className="max-w-[330px] text-base lg:max-w-none xl:max-w-[330px] font-medium leading-[1.45] tracking-[-0.01em] text-[#0a0a0a] lg:text-[17px]">
               Fast websites for startups and creators. QR&nbsp;ordering for cafes.
             </motion.p>
             {/* The buttons take turns: one rolls its letters each time the word changes */}
             <div className="flex max-w-[520px] gap-2.5 max-[350px]:gap-2 md:max-w-[620px] lg:pointer-events-auto lg:shrink-0">
-              <motion.div {...pop(0.5)} className="flex-1 lg:flex-none">
+              <motion.div {...pop(0.35)} className="flex-1 lg:flex-none">
                 <HeroButton label="Start a project" tone="light" arrow beat={Math.ceil(beat / 2)} onClick={() => scrollToSection("#contact")} className="w-full" />
               </motion.div>
-              <motion.div {...pop(0.62)}>
+              <motion.div {...pop(0.47)}>
                 <HeroButton label="See our work" tone="dark" beat={Math.floor(beat / 2)} onClick={() => scrollToSection("#work")} />
               </motion.div>
             </div>

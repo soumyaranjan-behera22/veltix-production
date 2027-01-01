@@ -1,183 +1,186 @@
-import { useEffect, useState } from "react";
-import {
-  animate,
-  motion,
-  useMotionValue,
-  useMotionValueEvent,
-  useReducedMotion,
-  useTransform,
-} from "framer-motion";
+import { useEffect, useRef, useState } from "react";
+import { useReducedMotion } from "framer-motion";
+import BlurText from "@/components/BlurText";
+import Counter from "@/components/Counter";
 
-// Timing, in seconds. The hero reads HERO_START so its headline begins
-// rising exactly as the curtain lifts.
-const COUNT_TIME = 1.5; // counter runs 000 -> 100, then holds so it can be read
-const EXIT_AT = 2.0; // everything on the loader fades out together
-const EXIT_TIME = 0.25; // fully gone before the curtain moves
-const CURTAIN_AT = 2.25; // columns start lifting
-export const HERO_START = 2.45;
-const DONE_AT = 3.3; // loader removed from the page
+// The opening. The name comes into focus and parts in the middle; a small
+// window between the two halves shows a few projects, then turns into a hole
+// onto the real hero and grows until it is the hero card.
 
-const WORDS = ["Strategy", "Design", "Development", "Launch"];
-const COLUMNS = 5;
-const EASE = [0.76, 0, 0.24, 1] as const;
+// Timing, in seconds
+const OPEN = [0.62, 1.16]; // the name parts and the window opens
+const PHOTOS = 0.66; // first project
+const EACH = 0.19; // time per project
+const GROW = [1.72, 2.55]; // the window becomes the hero
+export const HERO_START = 2.2; // the hero's headline begins to arrive
+const DONE_AT = 2.62;
 
-// Text that rises and fades in. It is never masked, so letters are always whole.
-function Appear({
-  children,
-  delay = 0,
-  className = "",
-}: {
-  children: React.ReactNode;
-  delay?: number;
-  className?: string;
-}) {
-  return (
-    <motion.span
-      className={`block ${className}`}
-      initial={{ opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.45, delay, ease: EASE }}
-    >
-      {children}
-    </motion.span>
-  );
+const PROJECTS = ["ember", "order", "stride", "nexabank", "nivaas"].map((f) => `/hero/wall/${f}.webp`);
+const CLEAR = PHOTOS + EACH * PROJECTS.length; // the last one slides away
+// The counter runs a little ahead, so 100% can be read before it fades
+const COUNTS = [0, 24, 58, 86, 100];
+const COUNT_FROM = 0.5;
+const COUNT_STEP = 0.24;
+const DARK = "#050505";
+
+/** True once the hero may begin. Pass seconds to hear about it a little earlier. */
+export function useOpened(early = 0) {
+  const still = useReducedMotion();
+  const [opened, setOpened] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setOpened(true), still ? 0 : (HERO_START - early) * 1000);
+    return () => clearTimeout(id);
+  }, [still, early]);
+  return opened;
 }
 
+const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const part = (t: number, a: number, b: number) => clamp((t - a) / (b - a));
+const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+const inOut = (v: number) => (v < 0.5 ? 8 * v ** 4 : 1 - (-2 * v + 2) ** 4 / 2);
+const out = (v: number) => 1 - (1 - v) ** 4;
+
 export default function Preloader() {
-  const reduceMotion = useReducedMotion();
+  const still = useReducedMotion();
   const [done, setDone] = useState(false);
-  const [word, setWord] = useState(0);
-
-  const count = useMotionValue(0);
-  const digits = useTransform(count, (v) => String(Math.round(v)).padStart(3, "0"));
-  const bar = useTransform(count, (v) => v / 100);
-
-  // Change the word as the counter passes each quarter.
-  useMotionValueEvent(count, "change", (v) => {
-    setWord(Math.min(WORDS.length - 1, Math.floor(v / (100 / WORDS.length))));
-  });
+  const [count, setCount] = useState(0);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  const left = useRef<HTMLDivElement>(null);
+  const right = useRef<HTMLDivElement>(null);
+  const foot = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (reduceMotion) return;
+    const c = canvas.current;
+    const g = c?.getContext("2d");
+    const box = frame.current;
+    if (still || !c || !g || !box || !left.current || !right.current || !foot.current) return;
+    const [a, b, f] = [left.current, right.current, foot.current];
 
-    // Quick at first, slowing near 100, like a real load.
-    const counter = animate(count, 100, { duration: COUNT_TIME, delay: 0.15, ease: [0.65, 0, 0.35, 1] });
-
-    // Freeze the page underneath until the curtain lifts. The smooth-scroll
+    // Freeze the page underneath until the hero begins. The smooth-scroll
     // engine starts a moment after this component, hence the setTimeout.
     type Lenis = { stop: () => void; start: () => void };
     const getLenis = () => (window as unknown as { lenis?: Lenis }).lenis;
     const stopTimer = setTimeout(() => getLenis()?.stop(), 0);
     document.documentElement.style.overflow = "hidden";
     window.scrollTo(0, 0);
-
-    const unlock = setTimeout(() => {
-      getLenis()?.start();
-      document.documentElement.style.overflow = "";
-    }, CURTAIN_AT * 1000);
-    const remove = setTimeout(() => setDone(true), DONE_AT * 1000);
-
-    return () => {
-      counter.stop();
-      clearTimeout(stopTimer);
-      clearTimeout(unlock);
-      clearTimeout(remove);
+    const release = () => {
       getLenis()?.start();
       document.documentElement.style.overflow = "";
     };
-  }, [reduceMotion, count]);
 
-  if (reduceMotion || done) return null;
+    let W = 0;
+    let T = 0;
+    let end = { x: 0, y: 0, w: 0, h: 0, r: 0 };
+    const size = () => {
+      W = c.clientWidth;
+      T = c.clientHeight;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      c.width = Math.round(W * dpr);
+      c.height = Math.round(T * dpr);
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const hero = document.querySelector<HTMLElement>("#hero .hero-panel");
+      const r = hero?.getBoundingClientRect();
+      end = r && hero ? { x: r.left, y: r.top, w: r.width, h: r.height, r: parseFloat(getComputedStyle(hero).borderTopLeftRadius) || 0 } : { x: 0, y: 0, w: W, h: T, r: 0 };
+    };
+    size();
+    window.addEventListener("resize", size);
 
+    const photos = Array.from(box.children) as HTMLElement[];
+    const begin = performance.now();
+    let shown = 0;
+    let raf = 0;
+    const draw = (now: number) => {
+      const t = (now - begin) / 1000;
+      const em = parseFloat(getComputedStyle(a).fontSize);
+      // The window stands on the same line as the letters, a little taller
+      const small = { w: em * 1.44, h: em * 0.96 };
+      const open = inOut(part(t, OPEN[0], OPEN[1]));
+      const grow = inOut(part(t, GROW[0], GROW[1]));
+      const gap = em * 0.12 * open;
+      // Keeps the whole line centred: the two halves are not equally wide
+      const middle = W / 2 + ((a.offsetWidth - b.offsetWidth) / 2) * (1 - grow);
+      const w = mix(small.w * open, end.w, grow);
+      const h = mix(small.h * mix(0.55, 1, open), end.h, grow);
+      const x = mix(middle - w / 2, end.x, grow);
+      const y = mix(T / 2 - h / 2, end.y, grow);
+      const r = Math.min(mix(em * 0.17, end.r, grow), w / 2, h / 2);
+
+      g.clearRect(0, 0, W, T);
+      g.fillStyle = DARK;
+      g.beginPath();
+      g.rect(0, 0, W, T);
+      if (w > 0.5) {
+        g.moveTo(x + r, y);
+        g.arcTo(x + w, y, x + w, y + h, r);
+        g.arcTo(x + w, y + h, x, y + h, r);
+        g.arcTo(x, y + h, x, y, r);
+        g.arcTo(x, y, x + w, y, r);
+        g.closePath();
+      }
+      g.fill("evenodd");
+
+      // The tight letter spacing also pulls in the end of "VEL"; give that back
+      a.style.transform = `translate(${x - gap - em * 0.05 * open - a.offsetWidth}px,${T / 2}px) translateY(-50%)`;
+      b.style.transform = `translate(${x + w + gap}px,${T / 2}px) translateY(-50%)`;
+      f.style.opacity = String(1 - part(t, GROW[0] - 0.1, GROW[0] + 0.2));
+
+      // Each project slides up over the one before; the last slides away
+      const away = inOut(part(t, CLEAR, CLEAR + 0.34));
+      box.style.visibility = away < 1 && w > 0.5 ? "visible" : "hidden";
+      Object.assign(box.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px`, borderRadius: `${r}px` });
+      photos.forEach((p, i) => {
+        const k = i ? out(part(t, PHOTOS + i * EACH, PHOTOS + i * EACH + 0.42)) : 1;
+        p.style.clipPath = `inset(${(1 - k) * 100}% 0 ${away * 100}% 0)`;
+        (p.firstElementChild as HTMLElement).style.transform = `scale(${mix(1.28, 1.02, out(part(t, PHOTOS + i * EACH, PHOTOS + i * EACH + 0.9)))}) translateY(${away * -12}%)`;
+      });
+
+      const step = clamp(Math.floor((t - COUNT_FROM) / COUNT_STEP) + 1, 0, COUNTS.length - 1);
+      if (step !== shown) {
+        shown = step;
+        setCount(COUNTS[step]);
+      }
+      raf = requestAnimationFrame(draw);
+    };
+    raf = requestAnimationFrame(draw);
+
+    const unlock = setTimeout(release, HERO_START * 1000);
+    const remove = setTimeout(() => setDone(true), DONE_AT * 1000);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("resize", size);
+      clearTimeout(stopTimer);
+      clearTimeout(unlock);
+      clearTimeout(remove);
+      release();
+    };
+  }, [still]);
+
+  if (still || done) return null;
+  const half = "absolute left-0 top-0 whitespace-nowrap text-[clamp(46px,15.6vw,104px)] font-semibold leading-none tracking-[-0.05em] lg:text-[clamp(110px,10.2vw,180px)]";
+  const focus = { animateBy: "letters", trigger: "load", direction: "bottom", delay: 55, stepDuration: 0.3, blur: 16, distance: 18 } as const;
   return (
-    <div className="fixed inset-0 z-[300]" aria-hidden="true">
-      {/* Two curtains of columns: dark on top, blue behind it. The dark one
-          lifts first, the blue one follows, then the site shows through. */}
-      {[
-        { color: "#4F8CFF", lag: 0.12 },
-        { color: "#050505", lag: 0 },
-      ].map((layer) => (
-        <div key={layer.color} className="absolute inset-0 flex">
-          {Array.from({ length: COLUMNS }).map((_, i) => (
-            <motion.div
-              key={i}
-              className="-mr-px h-full flex-1"
-              style={{ background: layer.color }}
-              initial={{ y: "0%" }}
-              animate={{ y: "-100%" }}
-              transition={{
-                duration: 0.75,
-                delay: CURTAIN_AT + layer.lag + i * 0.05,
-                ease: EASE,
-              }}
-            />
-          ))}
-        </div>
-      ))}
-
-      {/* Content sits on the dark curtain */}
-      <motion.div
-        className="absolute inset-0 flex flex-col justify-between px-6 pb-[calc(env(safe-area-inset-bottom)+2rem)] pt-7 text-white md:px-12 md:pb-10 md:pt-9"
-        initial={{ opacity: 1 }}
-        animate={{ opacity: 0 }}
-        transition={{ duration: EXIT_TIME, delay: EXIT_AT, ease: "easeOut" }}
-      >
-        {/* Top row */}
-        <div className="flex items-start justify-between font-sans text-[13px] text-white/55">
-          <Appear className="font-display text-lg font-bold tracking-[0.12em] text-white md:text-xl">
-            VELTIX<span className="text-primary">.</span>
-          </Appear>
-          <Appear delay={0.08} className="hidden text-right sm:block">
-            Design and development studio
-          </Appear>
-        </div>
-
-        {/* Middle: logo mark that slowly turns */}
-        <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
-          <motion.img
-            src="/veltix-main-logo.png"
-            alt=""
-            className="h-[72px] w-[72px] object-contain md:h-16 md:w-16"
-            initial={{ opacity: 0, scale: 0.6, rotate: -90 }}
-            animate={{ opacity: 1, scale: 1, rotate: 0 }}
-            transition={{ duration: 0.6, ease: EASE }}
-          />
-        </div>
-
-        {/* Bottom: big counter with the changing word. On phones the word sits
-            above the number, so long words like "Development" always fit. */}
-        <div>
-          <div className="flex flex-col-reverse items-start gap-7 md:flex-row md:items-end md:justify-between md:gap-4">
-            <Appear delay={0.05} className="leading-[0.8]">
-              <span className="font-display text-[clamp(96px,35vw,260px)] md:text-[clamp(96px,26vw,260px)] font-medium tabular-nums tracking-[-0.05em]">
-                <motion.span>{digits}</motion.span>
-              </span>
-            </Appear>
-
-            <div className="font-sans text-[15px] md:text-right md:mb-6 md:text-base">
-              <Appear delay={0.12} className="text-white/65">
-                Now loading
-              </Appear>
-              <Appear delay={0.15}>
-                <motion.span
-                  key={word}
-                  className="mt-1 block font-display text-[34px] font-medium leading-tight tracking-[-0.02em] text-white md:text-[32px]"
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.25, ease: "easeOut" }}
-                >
-                  {WORDS[word]}
-                </motion.span>
-              </Appear>
-            </div>
+    <div className="fixed inset-0 z-[300] overflow-hidden text-white" style={{ fontFamily: "Geist, sans-serif" }} aria-hidden="true">
+      <canvas ref={canvas} className="absolute inset-0 h-full w-full" />
+      <div ref={frame} className="invisible absolute overflow-hidden">
+        {PROJECTS.map((src) => (
+          <div key={src} className="absolute inset-0 overflow-hidden">
+            <img src={src} alt="" className="h-full w-full object-cover" />
           </div>
-
-          {/* Progress line */}
-          <div className="mt-7 h-0.5 w-full overflow-hidden rounded-full bg-white/10 md:mt-4 md:h-px">
-            <motion.div className="h-full origin-left bg-primary" style={{ scaleX: bar }} />
-          </div>
-        </div>
-      </motion.div>
+        ))}
+      </div>
+      <div ref={left} className={half}>
+        <BlurText text="VEL" staggerFrom="end" {...focus} />
+      </div>
+      <div ref={right} className={half}>
+        <BlurText text="TIX" staggerFrom="start" {...focus} />
+      </div>
+      <div ref={foot} className="absolute inset-x-6 bottom-[calc(env(safe-area-inset-bottom)+26px)] flex items-end justify-between lg:inset-x-12 lg:bottom-10">
+        <p className="max-w-[170px] text-[15px] font-medium leading-[1.3] tracking-[-0.015em] text-white/65 lg:max-w-none lg:text-[17px]">Design and development studio</p>
+        <span className="text-[44px] font-medium leading-none tracking-[-0.05em] lg:text-[64px]">
+          <Counter value={count} fontSize="1em" fontWeight={500} duration={0.32} bounce={0} direction="up" intro={false} suffix="%" />
+        </span>
+      </div>
     </div>
   );
 }

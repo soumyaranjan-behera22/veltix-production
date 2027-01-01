@@ -413,7 +413,7 @@ export default function WarpHeading({ before, words, after, current, play, class
   const plan = layout(words[current]);
   return (
     <div ref={root} aria-hidden="true" className={`relative touch-pan-y select-none ${className}`}>
-      <div className={plain ? "" : "opacity-0"}>
+      <div className={plain && play ? "" : "opacity-0"}>
         <span ref={first} className={`block w-fit ${lineClass}`}>{before}</span>
         <span ref={tall} className="my-2 block aspect-[1213/653] w-full lg:my-4">
           {plain && (
