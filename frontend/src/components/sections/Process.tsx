@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   AnimatePresence,
   motion,
@@ -8,7 +8,7 @@ import {
 } from "framer-motion";
 import { Check, MousePointer2 } from "lucide-react";
 import LineSidebar from "@/components/LineSidebar";
-import CardSwap, { Card, type CardSwapHandle } from "@/components/CardSwap";
+import ScrollDeck from "@/components/ScrollDeck";
 
 // "gets" should name the real deliverable at the end of each step.
 const STEPS = [
@@ -28,12 +28,10 @@ const sectionFont = { "--app-font-display": FONT, "--font-display": FONT } as CS
 const EASE = [0.76, 0, 0.24, 1] as const;
 
 /* ---------------- The five cards: what the client gets at each step ---------------- */
-const CARD_W = 560;
-const CARD_H = 400;
 
 function Sheet({ i, name, bg, ink, children }: { i: number; name: string; bg: string; ink: string; children: ReactNode }) {
   return (
-    <Card style={{ background: bg, color: ink }}>
+    <div className="relative h-full w-full" style={{ background: bg, color: ink }}>
       <div className="flex h-full flex-col p-8">
         <div className="flex items-center justify-between font-display text-[22px] font-medium tracking-[-0.01em]">
           {name}
@@ -41,7 +39,7 @@ function Sheet({ i, name, bg, ink, children }: { i: number; name: string; bg: st
         </div>
         <div className="relative mt-6 min-h-0 flex-1">{children}</div>
       </div>
-    </Card>
+    </div>
   );
 }
 
@@ -200,6 +198,20 @@ function ReportCard() {
   );
 }
 
+// Made once, so a new step never draws the cards again.
+const CARDS = [<BriefCard />, <PrototypeCard />, <StagingCard />, <LiveCard />, <ReportCard />];
+
+// Turns how far the section is scrolled (0..1) into a place in the stack. The
+// cards never stop while you scroll, they only slow down in the middle of a step.
+const stackAt = (p: number) => {
+  let at = 0;
+  for (let k = 1; k < COUNT; k++) {
+    const t = Math.min(1, Math.max(0, p * COUNT - k + 0.5));
+    at += t * t * (3 - 2 * t);
+  }
+  return at;
+};
+
 // What happens in a step and what the client gets, changing with the list.
 function StepDetail({ step }: { step: number }) {
   const reduceMotion = useReducedMotion();
@@ -222,11 +234,11 @@ function StepDetail({ step }: { step: number }) {
 export default function Process() {
   const reduceMotion = useReducedMotion();
   const trackRef = useRef<HTMLDivElement>(null);
-  const swapRef = useRef<CardSwapHandle>(null);
   const [step, setStep] = useState(0);
 
-  // On phones the cards stack upward instead of sideways, so each can be bigger.
-  const [wide, setWide] = useState(false);
+  // Only the layout that fits the screen is built. On phones the cards stack
+  // upward instead of sideways, so each can be bigger.
+  const [wide, setWide] = useState(() => window.matchMedia("(min-width: 1024px)").matches);
   useEffect(() => {
     const mq = window.matchMedia("(min-width: 1024px)");
     const update = () => setWide(mq.matches);
@@ -241,25 +253,23 @@ export default function Process() {
     if (!reduceMotion) setStep(Math.min(COUNT - 1, Math.floor(p * COUNT)));
   });
 
-  // Bring the card on top in line with the step, one swap at a time.
-  const shown = useRef(0);
+  const stepRef = useRef(0);
+  const position = useCallback(() => (reduceMotion ? stepRef.current : stackAt(scrollYProgress.get())), [reduceMotion, scrollYProgress]);
+  const wakeRef = useRef<() => void>(() => {});
+  const subscribe = useCallback(
+    (wake: () => void) => {
+      wakeRef.current = wake;
+      return scrollYProgress.on("change", wake);
+    },
+    [scrollYProgress],
+  );
+  // Without motion there is no pinned scroll: a tap on the list picks the card.
   useEffect(() => {
-    const move = () => {
-      if (shown.current === step) return false;
-      const forward = step > shown.current;
-      if (forward) swapRef.current?.next();
-      else swapRef.current?.prev();
-      shown.current += forward ? 1 : -1;
-      return true;
-    };
-    move();
-    const id = setInterval(() => {
-      if (!move()) clearInterval(id);
-    }, 110);
-    return () => clearInterval(id);
+    stepRef.current = step;
+    wakeRef.current();
   }, [step]);
 
-  const goTo = (i: number) => {
+  const goTo = useCallback((i: number) => {
     const track = trackRef.current;
     if (reduceMotion || !track) return setStep(i);
     const top = track.getBoundingClientRect().top + window.scrollY;
@@ -267,7 +277,7 @@ export default function Process() {
     const lenis = (window as unknown as { lenis?: { scrollTo: (y: number) => void } }).lenis;
     if (lenis) lenis.scrollTo(y);
     else window.scrollTo({ top: y, behavior: "smooth" });
-  };
+  }, [reduceMotion]);
 
   return (
     <section id="process" style={sectionFont} className="border-y border-white/5 bg-[#050505]">
@@ -284,7 +294,8 @@ export default function Process() {
                 Your plan sets the date, and we put it in writing. In a hurry? Express goes live in 24 hours.
               </p>
 
-              <div className="mt-[clamp(24px,4.5svh,44px)] hidden lg:block">
+              {wide && (
+              <div className="mt-[clamp(24px,4.5svh,44px)]">
                 <LineSidebar
                   items={TITLES}
                   active={step}
@@ -302,39 +313,17 @@ export default function Process() {
                   <StepDetail step={step} />
                 </div>
               </div>
+              )}
             </div>
 
             {/* The card stack */}
             <div className={`relative -mx-4 min-h-0 flex-1 lg:mx-0 lg:h-[min(640px,80svh)] lg:flex-none lg:pt-10 ${reduceMotion ? "h-[340px] flex-none" : ""}`}>
-              <CardSwap
-                ref={swapRef}
-                width={CARD_W}
-                height={CARD_H}
-                cardDistance={wide ? 44 : 14}
-                verticalDistance={wide ? 46 : 40}
-                depth={wide ? 70 : 60}
-                skewAmount={4}
-                visibleCards={4}
-                hoverSpread={0.15}
-                parallax={0.3}
-                dim={0.75}
-                cardRadius={26}
-                autoplay={false}
-                draggable={false}
-                intro={false}
-                controlled
-                onCardClick={goTo}
-              >
-                <BriefCard />
-                <PrototypeCard />
-                <StagingCard />
-                <LiveCard />
-                <ReportCard />
-              </CardSwap>
+              <ScrollDeck cards={CARDS} position={position} subscribe={subscribe} wide={wide} still={!!reduceMotion} onPick={goTo} />
             </div>
 
             {/* Phone and tablet: the same list, with the step's detail beside it */}
-            <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 pb-1 sm:gap-5 lg:hidden">
+            {!wide && (
+            <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 pb-1 sm:gap-5">
               <LineSidebar
                 items={TITLES}
                 active={step}
@@ -352,6 +341,7 @@ export default function Process() {
                 <StepDetail step={step} />
               </div>
             </div>
+            )}
           </div>
         </div>
       </div>

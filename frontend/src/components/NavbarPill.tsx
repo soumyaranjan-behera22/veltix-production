@@ -24,9 +24,7 @@ const EASE = [0.76, 0, 0.24, 1] as const;
 function useActiveSection() {
   const [active, setActive] = useState("");
   useEffect(() => {
-    let frame = 0;
     const check = () => {
-      frame = 0;
       const line = window.innerHeight * 0.35;
       let current = "";
       for (const l of LINKS) {
@@ -35,16 +33,26 @@ function useActiveSection() {
       }
       setActive(current);
     };
+    // Only looks again when a section crosses that line, not on every scrolled frame.
+    const io = new IntersectionObserver(check, { rootMargin: "0px 0px -65% 0px" });
+    for (const l of LINKS) {
+      const el = document.querySelector(l.href);
+      if (el) io.observe(el);
+    }
+    // And once more when the page comes to rest, so the label is always right.
+    let rest = 0;
     const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(check);
+      clearTimeout(rest);
+      rest = window.setTimeout(check, 140);
     };
     check();
     window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
+    window.addEventListener("resize", check);
     return () => {
+      io.disconnect();
+      clearTimeout(rest);
       window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
-      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", check);
     };
   }, []);
   return active;
