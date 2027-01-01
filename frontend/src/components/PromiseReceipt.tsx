@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useReducedMotion } from "framer-motion";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
 import "./PromiseReceipt.css";
 
 // The promises come out of a printer like a bill, one line at a time, as the
 // page scrolls. When the paper is out it is cut, signed and stamped.
+// It prints once: scrolling back up never pulls the paper in again. A refresh
+// of the page starts it over.
 
 export interface PromiseItem {
   title: string;
@@ -81,6 +84,8 @@ export default function PromiseReceipt({ items, lead }: { items: PromiseItem[]; 
     let scale = 1;
     let stops: number[] = [0, 1];
     let at = -1; // how much is printed, 0..1
+    let most = 0; // the furthest the scroll has brought it
+    let folded = false; // printed, and no longer holding the page
     let after = still ? END : 0; // seconds since the paper was all out
     let raf = 0;
     let last = 0;
@@ -131,16 +136,14 @@ export default function PromiseReceipt({ items, lead }: { items: PromiseItem[]; 
       const ms = last ? Math.min(now - last, 50) : 16;
       last = now;
       const box = el.getBoundingClientRect();
-      const goal = still ? 1 : part(-box.top / Math.max(1, box.height - window.innerHeight), [FROM, TO]);
+      most = still ? 1 : Math.max(most, folded ? 1 : part(-box.top / Math.max(1, box.height - window.innerHeight), [FROM, TO]));
+      const goal = most;
       const before = at;
       at = at < 0 ? goal : at + (goal - at) * (1 - Math.exp(-ms / 80));
       if (Math.abs(goal - at) < 0.0008) at = goal;
       if (at >= 1) after = Math.min(END, after + ms / 1000);
-      else after = Math.max(0, Math.min(after, SIGN[1] + 0.3) - (ms / 1000) * 3.5);
-      // It has to be back in the slot before the paper can go in again
-      if (at < 1 && after > 0) at = Math.max(at, 0.985);
       draw(Math.abs(at - before) > 0.0004 && at < 1);
-      if (at !== goal || (at >= 1 ? after < END : after > 0)) raf = requestAnimationFrame(frame);
+      if (at !== goal || (at >= 1 && after < END)) raf = requestAnimationFrame(frame);
       else last = 0;
     };
     const wake = () => {
@@ -154,7 +157,6 @@ export default function PromiseReceipt({ items, lead }: { items: PromiseItem[]; 
       // On short screens the paper simply runs on past the heading
       scale = Math.max(wide ? 0.62 : 0.84, Math.min(1, room.clientHeight / full));
       move.style.height = `${full}px`;
-      at = -1;
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(frame);
     };
@@ -162,6 +164,44 @@ export default function PromiseReceipt({ items, lead }: { items: PromiseItem[]; 
       if (at < 1 || after < END) return;
       after = CUT[1];
       wake();
+    };
+    // Once printed there is nothing left to scroll through, so the section goes
+    // back to one screen. Only while it is out of sight, so nobody sees it move.
+    const fold = () => {
+      if (folded || still || most < 1) return;
+      const box = el.getBoundingClientRect();
+      const below = box.top > window.innerHeight;
+      if (!below && box.bottom > 0) return;
+      folded = true;
+      const html = document.documentElement;
+      html.style.overflowAnchor = "none";
+      const height = el.offsetHeight;
+      el.style.height = "auto";
+      if (!below) {
+        // It was above us: move the page up by the same amount, in the same moment
+        const y = window.scrollY - (height - el.offsetHeight);
+        const lenis = (window as unknown as { lenis?: { resize: () => void; scrollTo: (y: number, o?: object) => void } }).lenis;
+        window.scrollTo({ top: y, behavior: "instant" });
+        lenis?.resize();
+        lenis?.scrollTo(y, { immediate: true, force: true });
+      }
+      requestAnimationFrame(() => (html.style.overflowAnchor = ""));
+      ScrollTrigger.refresh(true);
+    };
+    let rest = 0;
+    let touching = false;
+    const settle = () => {
+      if (folded) return;
+      clearTimeout(rest);
+      rest = window.setTimeout(() => (touching ? settle() : fold()), 260);
+    };
+    const touch = (e: TouchEvent) => {
+      touching = e.touches.length > 0;
+      settle();
+    };
+    const onScroll = () => {
+      wake();
+      settle();
     };
     const io = new IntersectionObserver(([e]) => {
       visible = e.isIntersecting;
@@ -171,12 +211,20 @@ export default function PromiseReceipt({ items, lead }: { items: PromiseItem[]; 
     const ro = new ResizeObserver(measure);
     ro.observe(sheet);
     ro.observe(room);
-    window.addEventListener("scroll", wake, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("touchstart", touch, { passive: true });
+    window.addEventListener("touchend", touch, { passive: true });
+    window.addEventListener("touchcancel", touch, { passive: true });
     return () => {
       cancelAnimationFrame(raf);
       io.disconnect();
       ro.disconnect();
-      window.removeEventListener("scroll", wake);
+      clearTimeout(rest);
+      el.style.height = "";
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("touchstart", touch);
+      window.removeEventListener("touchend", touch);
+      window.removeEventListener("touchcancel", touch);
     };
   }, [still, wide]);
 
