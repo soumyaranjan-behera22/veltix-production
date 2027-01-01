@@ -121,12 +121,19 @@ export default function NavbarPill() {
   const active = useActiveSection();
   const time = useIndiaTime();
   const [scrolled, setScrolled] = useState(false);
+  // Over the blue hero the blue parts of the nav turn black, so they stay visible.
+  const [onHero, setOnHero] = useState(true);
+  const frame = onHero ? "#0a0a0a" : BLUE;
   const [open, setOpen] = useState(false);
   const [tapped, setTapped] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 40);
+    const onScroll = () => {
+      setScrolled(window.scrollY > 40);
+      const hero = document.getElementById("hero");
+      setOnHero(Boolean(hero) && hero!.getBoundingClientRect().bottom > 60);
+    };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
@@ -214,7 +221,7 @@ export default function NavbarPill() {
               scrolled ? "" : "pointer-events-auto"
             }`}
           >
-            VELTIX<span className="text-primary">.</span>
+            VELTIX<span className={onHero ? "text-[#92EC0E]" : "text-primary"}>.</span>
           </motion.a>
 
           <div className="pointer-events-auto">
@@ -223,7 +230,7 @@ export default function NavbarPill() {
               logoAlt=""
               items={LINKS}
               activeHref={active}
-              baseColor={BLUE}
+              baseColor={frame}
               pillColor={INK}
               pillTextColor="#ffffff"
               hoveredPillTextColor="#ffffff"
@@ -253,10 +260,10 @@ export default function NavbarPill() {
         initial={reduceMotion ? false : { y: -30, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         transition={{ duration: 0.6, delay: reduceMotion ? 0 : HERO_START - 0.2, ease: EASE }}
-        className="fixed inset-x-3 top-3 z-[110] flex items-center justify-between lg:hidden"
+        className={`fixed z-[110] flex items-center justify-between transition-[top,left,right] duration-500 ease-out lg:hidden ${onHero && !open ? "inset-x-[18px] top-[18px]" : "inset-x-3 top-3"}`}
       >
         <a href="#top" onClick={toTop} aria-label="Veltix, back to top" className="flex items-center gap-2">
-          <span className="flex h-12 w-12 items-center justify-center rounded-full p-2.5" style={{ background: BLUE }}>
+          <span className="flex h-12 w-12 items-center justify-center rounded-full p-2.5 transition-colors duration-500" style={{ background: frame }}>
             <img src="/veltix-main-logo.png" alt="" className="h-full w-full object-contain" />
           </span>
           {/* The chip reads "VELTIX." at the top, then the current section */}
@@ -281,7 +288,7 @@ export default function NavbarPill() {
                 >
                   {chip === "VELTIX." ? (
                     <>
-                      VELTIX<span className="text-primary">.</span>
+                      VELTIX<span className={onHero ? "text-[#92EC0E]" : "text-primary"}>.</span>
                     </>
                   ) : (
                     chip

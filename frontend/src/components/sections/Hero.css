@@ -1,0 +1,42 @@
+/* Geist by Vercel, SIL Open Font License 1.1. */
+@font-face {
+  font-family: 'Geist';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/fonts/geist.woff2') format('woff2');
+}
+
+.hero :is(h1, p, button) { font-family: inherit; }
+
+.hero-panel {
+  --cell: 65px;
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.17) 1px, transparent 1px) 0 0 / 100% var(--cell),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.17) 1px, transparent 1px) 0 0 / var(--cell) 100%,
+    radial-gradient(ellipse 62% 60% at 60% 74%, #a9c8ff 0, #4f8cff 48%, #1f52e0 100%);
+}
+
+/* The wall melts into the blue at its edges */
+.hero-wall-fade {
+  -webkit-mask-image: linear-gradient(transparent, #000 30%);
+  mask-image: linear-gradient(transparent, #000 30%);
+}
+
+@media (min-width: 1024px) {
+  .hero-panel {
+    --cell: 120px;
+    background:
+      linear-gradient(rgba(255, 255, 255, 0.17) 1px, transparent 1px) 0 0 / 100% var(--cell),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.17) 1px, transparent 1px) 0 0 / var(--cell) 100%,
+      radial-gradient(ellipse 62% 78% at 72% 60%, #a9c8ff 0, #4f8cff 48%, #1f52e0 100%);
+  }
+  .hero-wall-fade {
+    --side: linear-gradient(90deg, transparent 22%, #000 54%);
+    --top: linear-gradient(transparent 7%, #000 26%);
+    -webkit-mask-image: var(--side), var(--top);
+    -webkit-mask-composite: source-in;
+    mask-image: var(--side), var(--top);
+    mask-composite: intersect;
+  }
+}
