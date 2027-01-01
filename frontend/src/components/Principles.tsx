@@ -1,443 +1,316 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  AnimatePresence,
-  animate,
-  motion,
-  useMotionValue,
-  useMotionValueEvent,
-  useReducedMotion,
-  useScroll,
-  useTransform,
-  type MotionValue,
-} from "framer-motion";
-import { Check, MousePointer2 } from "lucide-react";
-import SpotlightCard from "@/components/SpotlightCard";
+import { useReducedMotion } from "framer-motion";
+import { ART } from "@/components/posterArt";
 
-const EASE = [0.76, 0, 0.24, 1] as const;
-
-const PRINCIPLES = [
+// "How we work": three posters whose big word does what it says.
+// Phones: the posters slide over each other as you scroll.
+// Desktop: the section stays put while scrolling opens one poster after another.
+const POSTERS = [
   {
+    word: "CRAFT" as const,
     title: "Obsessive craft",
     desc: "Every micro-interaction is considered. We don't stop when it works; we stop when it feels right.",
-    label: "Redline check",
+    bg: "radial-gradient(ellipse 75% 85% at 62% 42%, #4f8cff 0, #3a74f5 45%, #1f52e0 100%)",
+    ink: "#fff",
   },
   {
+    word: "SPEED" as const,
     title: "Performance first",
     desc: "Speed is a feature. We build lightweight sites that rank higher and convert better.",
-    label: "Measured on your device",
+    bg: "#f3f4f6",
+    ink: "#0a0a0a",
   },
   {
+    word: "CLICK" as const,
     title: "Conversion driven",
     desc: "Beauty without function is art. We design every page to guide visitors to one clear action.",
-    label: "One clear action",
+    bg: "#b8f51d",
+    ink: "#0a0a0a",
   },
 ];
+const N = POSTERS.length;
+const GEIST = { fontFamily: "Geist, sans-serif", "--app-font-display": "Geist, sans-serif" } as React.CSSProperties;
 
-// ---------------------------------------------------------------------------
-// Proof 1: a card being checked like a designer would. A guide line appears,
-// the spacing gets measured, and the slightly-off button snaps into line.
-// Drawn on a fixed 260 x 164 canvas that's scaled up on desktop.
-// ---------------------------------------------------------------------------
-function CraftProof({ on }: { on: boolean }) {
-  const t = (d: number) => ({ duration: 0.5, delay: on ? d : 0, ease: EASE });
-  return (
-    <div className="relative h-[164px] w-[260px]">
-      {/* The card being checked */}
-      <div className="absolute inset-0 rounded-[16px] border border-white/15 bg-white/[0.03]" />
-      <div className="absolute left-4 top-4 h-[132px] w-[88px] rounded-[10px] bg-gradient-to-br from-[#4F8CFF] to-[#1E3A8A]" />
-      <div className="absolute left-[128px] top-7 h-2.5 w-[100px] rounded-full bg-white/80" />
-      <div className="absolute left-[128px] top-12 h-2 w-[80px] rounded-full bg-white/25" />
-      <div className="absolute left-[128px] top-[62px] h-2 w-[92px] rounded-full bg-white/25" />
-      <motion.div
-        className="absolute left-[128px] top-[116px] flex h-7 w-[84px] items-center justify-center rounded-full bg-primary font-sans text-[10px] font-medium text-white"
-        initial={false}
-        animate={{ x: on ? 0 : 7 }}
-        transition={t(1.1)}
-      >
-        Get started
-      </motion.div>
+// Desktop
+const STRIP = 150; // width of a closed poster
+const GAP = 12;
+const CHANGE = 0.72; // part of a step in which the posters are moving
+// Phones
+const TOP = 70; // where a poster stops, just below the menu
 
-      {/* Alignment guide */}
-      <motion.div
-        className="absolute left-[128px] top-3 h-[140px] w-px origin-top border-l border-dashed border-[#FF5C7A]"
-        initial={false}
-        animate={{ scaleY: on ? 1 : 0, opacity: on ? 1 : 0 }}
-        transition={t(0.15)}
-      />
-      {/* Gap between image and text: 24 */}
-      <motion.div
-        className="absolute left-[104px] top-[88px] h-px w-6 origin-left bg-[#FF5C7A]"
-        initial={false}
-        animate={{ scaleX: on ? 1 : 0 }}
-        transition={t(0.45)}
-      />
-      <motion.span
-        className="absolute left-[103px] top-[94px] rounded bg-[#FF5C7A] px-1 font-mono text-[9px] leading-[14px] text-white"
-        initial={false}
-        animate={{ opacity: on ? 1 : 0, y: on ? 0 : 4 }}
-        transition={t(0.6)}
-      >
-        24
-      </motion.span>
-      {/* Top padding: 16 */}
-      <motion.div
-        className="absolute left-[60px] top-0 h-4 w-px origin-top bg-[#FF5C7A]"
-        initial={false}
-        animate={{ scaleY: on ? 1 : 0 }}
-        transition={t(0.7)}
-      />
-      <motion.span
-        className="absolute left-[64px] top-[2px] rounded bg-[#FF5C7A] px-1 font-mono text-[9px] leading-[14px] text-white"
-        initial={false}
-        animate={{ opacity: on ? 1 : 0 }}
-        transition={t(0.8)}
-      >
-        16
-      </motion.span>
+const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const smooth = (v: number) => v * v * (3 - 2 * v);
 
-      {/* Done */}
-      <motion.span
-        className="absolute -right-3 -top-3 flex items-center gap-1 rounded-full bg-white px-2 py-1 font-sans text-[10px] font-medium text-[#0e1016] shadow-lg"
-        initial={false}
-        animate={{ opacity: on ? 1 : 0, scale: on ? 1 : 0.7 }}
-        transition={t(1.5)}
-      >
-        <Check className="h-3 w-3 text-primary" /> Aligned
-      </motion.span>
-    </div>
-  );
-}
+/** The big word. It plays when its poster comes to the front and rewinds when it leaves. */
+function Word({ word, on, still, replay }: { word: keyof typeof ART; on: boolean; still: boolean; replay: number }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const space = useRef<HTMLDivElement>(null);
+  const api = useRef<{ play: (on: boolean) => void; restart: () => void } | null>(null);
 
-// ---------------------------------------------------------------------------
-// Proof 2: real numbers from this visit, read from the browser. Nothing here
-// is made up: if the browser can't tell us something, it shows a dash.
-// ---------------------------------------------------------------------------
-type Timing = { load: number; paint: number | null; kb: number | null; requests: number };
-
-function usePageTiming() {
-  const [timing, setTiming] = useState<Timing | null>(null);
   useEffect(() => {
-    const read = () => {
-      const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
-      if (!nav || nav.loadEventEnd <= 0) return;
-      const paint = performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? null;
-      const resources = performance.getEntriesByType("resource") as PerformanceResourceTiming[];
-      let bytes = nav.transferSize || 0;
-      resources.forEach((r) => (bytes += r.transferSize || 0));
-      setTiming({
-        load: nav.loadEventEnd / 1000,
-        paint: paint ? paint / 1000 : null,
-        kb: bytes > 0 ? Math.round(bytes / 1024) : null,
-        requests: resources.length + 1,
-      });
+    const c = canvas.current;
+    const box = space.current;
+    const card = c?.parentElement;
+    const g = c?.getContext("2d");
+    if (!c || !box || !card || !g) return;
+    const art = ART[word];
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let at = { x: 0, y: 0, w: 0, h: 0 };
+    let t = still ? art.end : 0;
+    let idle = 0;
+    let going = false;
+    let raf = 0;
+    let last = 0;
+    let odd = false;
+
+    const draw = () => {
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, c.width, c.height);
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (at.w > 0 && at.h > 0) art.draw(g, at.x, at.y, at.w, at.h, t, idle);
     };
-    // The load time is only filled in after the load event has finished,
-    // so read it a moment later. (The old version read it too early.)
-    if (document.readyState === "complete") setTimeout(read, 50);
-    else window.addEventListener("load", () => setTimeout(read, 50), { once: true });
-  }, []);
-  return timing;
-}
-
-function SpeedProof({ on }: { on: boolean }) {
-  const timing = usePageTiming();
-  const shown = useMotionValue(0);
-  const text = useTransform(shown, (v) => v.toFixed(1));
-  const scaleMax = Math.max(4, Math.ceil(timing?.load ?? 0));
-  const fill = useTransform(shown, (v) => Math.min(v / scaleMax, 1));
-
-  // Count up the first time this proof is shown; after that, keep the number.
-  const [played, setPlayed] = useState(false);
-  useEffect(() => {
-    if (!timing || !on) return;
-    setPlayed(true);
-    shown.set(0);
-    const c = animate(shown, timing.load, { duration: 1.2, ease: [0.22, 1, 0.36, 1] });
-    return () => c.stop();
-  }, [on, timing, shown]);
-
-  const stat = (label: string, value: string) => (
-    <div>
-      <p className="text-[11px] text-white/45">{label}</p>
-      <p className="mt-0.5 font-display text-sm text-white lg:text-lg">{value}</p>
-    </div>
-  );
-
-  return (
-    <div className="flex h-full w-full flex-col justify-center px-6 font-sans lg:px-12">
-      <p className="text-xs text-white/50 lg:text-sm">This page loaded in</p>
-      <p className="font-display text-[52px] font-medium leading-none tracking-[-0.04em] text-white lg:text-[112px]">
-        {timing && played ? (
-          <>
-            <motion.span>{text}</motion.span>
-            <span className="text-primary">s</span>
-          </>
-        ) : (
-          <span className="text-white/30">…</span>
-        )}
-      </p>
-
-      <div className="mt-3 lg:mt-8">
-        <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-          <motion.div className="h-full origin-left rounded-full bg-primary" style={{ scaleX: fill }} />
-        </div>
-        <div className="mt-1.5 flex justify-between text-[10px] text-white/35">
-          <span>0s</span>
-          <span>{scaleMax}s</span>
-        </div>
-      </div>
-
-      <div className="mt-3 grid grid-cols-3 gap-3 border-t border-white/10 pt-3 lg:mt-8 lg:pt-6">
-        {stat("First paint", timing?.paint ? `${timing.paint.toFixed(1)}s` : "–")}
-        {stat(
-          "Transferred",
-          timing?.kb ? (timing.kb >= 1024 ? `${(timing.kb / 1024).toFixed(1)} MB` : `${timing.kb} KB`) : "–",
-        )}
-        {stat("Requests", timing ? String(timing.requests) : "–")}
-      </div>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Proof 3: a small page where the cursor is led straight to the one button,
-// clicks it, and the button confirms. Loops while this proof is showing.
-// ---------------------------------------------------------------------------
-function ConvertProof({ on }: { on: boolean }) {
-  const reduceMotion = useReducedMotion();
-  const [cycle, setCycle] = useState(0);
-  const [clicked, setClicked] = useState(false);
-
-  useEffect(() => {
-    setClicked(false);
-    if (!on) return;
-    const click = setTimeout(() => setClicked(true), 1250);
-    const next = reduceMotion ? undefined : setTimeout(() => setCycle((c) => c + 1), 3600);
+    const measure = () => {
+      const w = card.offsetWidth;
+      const h = box.offsetTop + box.offsetHeight + 64; // the word, its guides and the pointer
+      if (!w || !box.offsetHeight) return;
+      c.style.height = `${h}px`;
+      c.width = Math.round(w * dpr);
+      c.height = Math.round(h * dpr);
+      at = { x: box.offsetLeft, y: box.offsetTop, w: box.offsetWidth, h: box.offsetHeight };
+      draw();
+    };
+    const frame = (now: number) => {
+      raf = 0;
+      const dt = last ? Math.min(now - last, 50) / 1000 : 0.016;
+      last = now;
+      if (going && t < art.end) t = Math.min(art.end, t + dt);
+      else if (going) idle += dt;
+      else {
+        t = Math.max(0, t - dt * 2.4);
+        idle = 0;
+      }
+      // The quiet loop after the first move only needs every second frame.
+      odd = !odd;
+      if (!idle || !art.calm || odd) draw();
+      if (going ? t < art.end || art.loops : t > 0) raf = requestAnimationFrame(frame);
+      else last = 0;
+    };
+    const wake = () => {
+      if (!raf && !still) {
+        last = 0;
+        raf = requestAnimationFrame(frame);
+      }
+    };
+    api.current = {
+      play: (v) => {
+        going = v;
+        wake();
+      },
+      restart: () => {
+        t = 0;
+        idle = 0;
+        wake();
+      },
+    };
+    const ro = new ResizeObserver(measure);
+    ro.observe(box);
+    measure();
     return () => {
-      clearTimeout(click);
-      if (next) clearTimeout(next);
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      api.current = null;
     };
-  }, [on, cycle, reduceMotion]);
+  }, [word, still]);
 
-  return (
-    <div className="relative h-[164px] w-[260px] overflow-hidden rounded-[14px] border border-white/15 bg-white/[0.03]">
-      {/* Browser bar */}
-      <div className="flex h-[22px] items-center gap-1 border-b border-white/10 px-2.5">
-        <span className="h-1.5 w-1.5 rounded-full bg-white/25" />
-        <span className="h-1.5 w-1.5 rounded-full bg-white/25" />
-        <span className="h-1.5 w-1.5 rounded-full bg-white/25" />
-      </div>
-      {/* Page */}
-      <div className="absolute left-[18px] top-10 h-3 w-[150px] rounded-full bg-white/80" />
-      <div className="absolute left-[18px] top-[58px] h-3 w-[110px] rounded-full bg-white/80" />
-      <div className="absolute left-[18px] top-[82px] h-1.5 w-[170px] rounded-full bg-white/20" />
-      <div className="absolute left-[18px] top-[94px] h-1.5 w-[140px] rounded-full bg-white/20" />
-
-      <motion.div
-        className="absolute left-[18px] top-[116px] flex h-7 w-[108px] items-center justify-center overflow-hidden rounded-full font-sans text-[10px] font-medium"
-        animate={{
-          backgroundColor: clicked ? "#ffffff" : "#4F8CFF",
-          color: clicked ? "#0e1016" : "#ffffff",
-          scale: clicked ? [0.92, 1] : 1,
-        }}
-        transition={{ duration: 0.35 }}
-      >
-        {clicked ? (
-          <span className="flex items-center gap-1">
-            <Check className="h-3 w-3 text-primary" /> Brief sent
-          </span>
-        ) : (
-          "Start a project"
-        )}
-      </motion.div>
-
-      {/* Click ripple */}
-      {on && clicked && (
-        <motion.span
-          key={`ripple-${cycle}`}
-          className="absolute left-[72px] top-[130px] h-6 w-6 -translate-x-1/2 -translate-y-1/2 rounded-full border border-primary"
-          initial={{ scale: 0.4, opacity: 1 }}
-          animate={{ scale: 3, opacity: 0 }}
-          transition={{ duration: 0.7 }}
-        />
-      )}
-
-      {/* Cursor */}
-      <motion.span
-        key={`cursor-${cycle}`}
-        className="absolute left-0 top-0 text-white drop-shadow"
-        initial={{ x: 210, y: 150 }}
-        animate={on ? { x: [210, 150, 74], y: [150, 110, 128], scale: [1, 1, 1] } : { x: 210, y: 150 }}
-        transition={{ duration: 1.1, times: [0, 0.45, 1], ease: EASE, delay: 0.15 }}
-      >
-        <MousePointer2 className="h-5 w-5 fill-white" />
-      </motion.span>
-    </div>
-  );
-}
-
-function Proof({ i, on: wanted }: { i: number; on: boolean }) {
-  // Switch "on" a frame after mounting, so each proof animates in from its
-  // resting state instead of appearing already finished.
-  const [on, setOn] = useState(false);
+  useEffect(() => api.current?.play(on), [on, word, still]);
   useEffect(() => {
-    if (!wanted) return setOn(false);
-    const t = setTimeout(() => setOn(true), 80);
-    return () => clearTimeout(t);
-  }, [wanted]);
+    if (replay) api.current?.restart();
+  }, [replay]);
 
-  if (i === 1) return <SpeedProof on={on} />;
   return (
-    // The drawn proofs are 260px wide; scale them up on big screens
-    <div className="flex h-full w-full items-center justify-center">
-      <div className="scale-[0.92] sm:scale-110 lg:scale-[1.55]">
-        {i === 0 ? <CraftProof on={on} /> : <ConvertProof on={on} />}
-      </div>
-    </div>
+    <>
+      <canvas ref={canvas} aria-hidden="true" className="pointer-events-none absolute left-0 top-0 w-full" />
+      <div ref={space} className="min-h-0 flex-1" />
+    </>
   );
 }
 
-// ---------------------------------------------------------------------------
-// Pinned on every screen. Scroll moves through the three principles; the
-// list fills a progress line and the stage swaps the proof. Desktop puts the
-// list on the left and the stage on the right; phones stack them.
-// ---------------------------------------------------------------------------
-function ProgressLine({ progress, i }: { progress: MotionValue<number>; i: number }) {
-  const n = PRINCIPLES.length;
-  const scaleX = useTransform(progress, (p) => Math.min(Math.max(p * n - i, 0), 1));
-  return (
-    <div className="mt-3 h-px w-full bg-white/10 lg:mt-5">
-      <motion.div className="h-full origin-left bg-primary" style={{ scaleX }} />
-    </div>
-  );
-}
+export default function Principles() {
+  const still = !!useReducedMotion();
+  const [wide, setWide] = useState(() => window.matchMedia("(min-width: 1024px)").matches);
+  const [active, setActive] = useState(-1); // -1 = the section is not on screen
+  const [replay, setReplay] = useState([0, 0, 0]);
+  const track = useRef<HTMLDivElement>(null);
+  const row = useRef<HTMLDivElement>(null);
+  const cards = useRef<(HTMLDivElement | null)[]>([]);
+  const texts = useRef<(HTMLDivElement | null)[]>([]);
+  const pinned = wide && !still;
 
-function PinnedPrinciples() {
-  const trackRef = useRef<HTMLDivElement>(null);
-  const [active, setActive] = useState(0);
-  const n = PRINCIPLES.length;
-  const { scrollYProgress } = useScroll({ target: trackRef, offset: ["start start", "end end"] });
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const update = () => setWide(mq.matches);
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
 
-  useMotionValueEvent(scrollYProgress, "change", (p) => {
-    setActive(Math.min(n - 1, Math.max(0, Math.floor(p * n))));
-  });
+  useEffect(() => {
+    const el = track.current;
+    if (!el || still) return;
+    let raf = 0;
+    let last = 0;
+    let at = -1; // where the row of posters is now, 0..2
+    let current = -2;
+    let near = false;
+    let full = 0;
+    const tell = (i: number) => {
+      if (i !== current) setActive((current = i));
+    };
 
-  // Clicking a principle scrolls to the middle of its part of the track.
-  const jumpTo = (i: number) => {
-    const el = trackRef.current;
+    const placeRow = (box: DOMRect, vh: number, ms: number) => {
+      const p = clamp(-box.top / Math.max(1, box.height - vh));
+      let goal = 0;
+      for (let k = 1; k < N; k++) goal += smooth(clamp((p * N - k) / CHANGE + 0.5));
+      at = at < 0 ? goal : at + (goal - at) * (1 - Math.exp(-ms / 70));
+      if (Math.abs(goal - at) < 0.0006) at = goal;
+      let x = 0;
+      cards.current.forEach((card, i) => {
+        if (!card) return;
+        const open = clamp(1 - Math.abs(i - at));
+        const w = STRIP + (full - STRIP) * open;
+        card.style.transform = `translate3d(${x.toFixed(2)}px,0,0)`;
+        card.style.width = `${w.toFixed(2)}px`;
+        const text = texts.current[i];
+        if (text) text.style.opacity = clamp(open * 2.2 - 1.2).toFixed(3);
+        x += w + GAP;
+      });
+      const inView = box.top < vh * 0.45 && box.bottom > vh * 0.55;
+      tell(inView ? Math.min(N - 1, Math.floor(p * N)) : -1);
+      return at !== goal;
+    };
+
+    const placeStack = (vh: number) => {
+      let front = -1;
+      const tops = cards.current.map((card) => (card?.parentElement ? card.parentElement.getBoundingClientRect() : null));
+      tops.forEach((box, i) => {
+        if (!box) return;
+        if (box.top < vh * 0.58 && box.bottom > vh * 0.4) front = i;
+        // How far the next poster has slid over this one
+        const next = tops[i + 1];
+        const covered = next ? clamp(1 - (next.top - box.top) / box.height) : 0;
+        cards.current[i]!.style.transform = covered ? `translate3d(0,${(-14 * covered).toFixed(2)}px,0) scale(${(1 - 0.06 * covered).toFixed(4)})` : "";
+      });
+      tell(front);
+      return false;
+    };
+
+    const frame = (now: number) => {
+      raf = 0;
+      const ms = last ? Math.min(now - last, 50) : 16;
+      last = now;
+      const vh = window.innerHeight;
+      const more = pinned ? placeRow(el.getBoundingClientRect(), vh, ms) : placeStack(vh);
+      if (more) raf = requestAnimationFrame(frame);
+      else last = 0;
+    };
+    const wake = () => {
+      if (!raf && near) raf = requestAnimationFrame(frame);
+    };
+    const measure = () => {
+      if (pinned && row.current) {
+        full = row.current.clientWidth - (N - 1) * (STRIP + GAP);
+        row.current.style.setProperty("--open", `${full}px`);
+      }
+      cards.current.forEach((card) => card?.removeAttribute("style"));
+      cards.current.forEach((card, i) => card && (card.style.background = POSTERS[i].bg));
+      at = -1;
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(frame);
+    };
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        near = entry.isIntersecting;
+        if (near) wake();
+        else tell(-1);
+      },
+      { rootMargin: "20% 0px" },
+    );
+    measure();
+    io.observe(el);
+    window.addEventListener("scroll", wake, { passive: true });
+    window.addEventListener("resize", measure);
+    return () => {
+      cancelAnimationFrame(raf);
+      io.disconnect();
+      window.removeEventListener("scroll", wake);
+      window.removeEventListener("resize", measure);
+    };
+  }, [pinned, still]);
+
+  const show = (i: number) => {
+    const el = track.current;
     if (!el) return;
-    const top = el.getBoundingClientRect().top + window.scrollY;
-    const travel = el.offsetHeight - window.innerHeight;
-    const y = top + travel * ((i + 0.5) / n);
+    const y = el.getBoundingClientRect().top + window.scrollY + (el.offsetHeight - window.innerHeight) * ((i + 0.5) / N);
     const lenis = (window as unknown as { lenis?: { scrollTo: (y: number, o?: object) => void } }).lenis;
     if (lenis) lenis.scrollTo(y, { duration: 1.1 });
     else window.scrollTo({ top: y, behavior: "smooth" });
   };
 
-  return (
-    <div ref={trackRef} className="relative" style={{ height: `${n * 75 + 25}svh` }}>
-      <div className="sticky top-0 flex h-[100svh] items-center pb-4 pt-[76px] lg:pb-0 lg:pt-0">
-        <div className="grid w-full grid-cols-1 items-center gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-16">
-          {/* List */}
-          <div>
-            <div className="mb-4 flex items-center justify-between font-sans text-sm text-muted-foreground lg:mb-10">
-              <span>How we work</span>
-              <span className="tabular-nums">
-                <span className="text-white">0{active + 1}</span> / 0{n}
-              </span>
-            </div>
-
-            <ul className="space-y-3 lg:space-y-8">
-              {PRINCIPLES.map((p, i) => {
-                const on = active === i;
-                return (
-                  <li key={p.title}>
-                    <button type="button" onClick={() => jumpTo(i)} className="interactive block w-full text-left">
-                      <span className="flex items-baseline gap-4 lg:gap-5">
-                        <span className={`font-mono text-xs transition-colors duration-500 ${on ? "text-primary" : "text-white/30"}`}>
-                          0{i + 1}
-                        </span>
-                        <span
-                          className={`font-display text-[clamp(24px,7vw,30px)] font-medium lg:text-[clamp(36px,3.4vw,54px)] leading-[1.05] tracking-[-0.03em] transition-colors duration-500 ${
-                            on ? "text-white" : "text-white/25 hover:text-white/50"
-                          }`}
-                        >
-                          {p.title}
-                        </span>
-                      </span>
-                      {/* Description opens only for the active principle */}
-                      <span
-                        className={`grid pl-[30px] lg:pl-[34px] transition-[grid-template-rows,opacity] duration-500 ease-[cubic-bezier(0.76,0,0.24,1)] ${
-                          on ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
-                        }`}
-                      >
-                        <span className="overflow-hidden">
-                          <span className="block max-w-[44ch] pt-2 font-sans text-sm leading-relaxed text-muted-foreground lg:pt-4 lg:text-base">
-                            {p.desc}
-                          </span>
-                        </span>
-                      </span>
-                    </button>
-                    <div className="pl-[30px] lg:pl-[34px]">
-                      <ProgressLine progress={scrollYProgress} i={i} />
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-
-          {/* Stage */}
-          <SpotlightCard
-            spotlightColor="rgba(79, 140, 255, 0.14)"
-            className="relative h-[min(300px,36svh)] overflow-hidden rounded-2xl border border-white/10 bg-[#0b0c10] lg:h-[min(560px,68svh)] lg:rounded-3xl"
+  const poster = (i: number) => {
+    const p = POSTERS[i];
+    const open = !pinned || active === i;
+    return (
+      <div
+        ref={(el) => {
+          cards.current[i] = el;
+        }}
+        onClick={() => (open ? setReplay((r) => r.map((v, k) => (k === i ? v + 1 : v))) : show(i))}
+        className={
+          pinned
+            ? `absolute inset-y-0 left-0 overflow-hidden rounded-[44px] [will-change:transform,width] ${open ? "" : "interactive cursor-pointer"}`
+            : "h-full origin-top overflow-hidden rounded-[34px] [will-change:transform]"
+        }
+        style={{ background: p.bg }}
+      >
+        <div className={`relative flex h-full flex-col ${pinned ? "w-[var(--open)] px-12 pb-11 pt-12" : "px-5 pb-8 pt-7 md:px-9 md:pb-10 md:pt-9"}`}>
+          <Word word={p.word} on={active === i} still={still} replay={replay[i]} />
+          <div
+            ref={(el) => {
+              texts.current[i] = el;
+            }}
+            className={`relative ${pinned ? "mt-12 flex items-end justify-between gap-10" : "mt-8 md:flex md:items-end md:justify-between md:gap-10"}`}
+            style={{ color: p.ink }}
           >
-            {/* Faint grid, like a design canvas */}
-            <div
-              className="pointer-events-none absolute inset-0 opacity-[0.35]"
-              style={{
-                backgroundImage: "radial-gradient(rgba(255,255,255,0.12) 1px, transparent 1px)",
-                backgroundSize: "22px 22px",
-              }}
-            />
-            <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between px-4 py-3 font-sans text-[11px] text-white/50 lg:px-6 lg:py-5 lg:text-xs">
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.span
-                  key={active}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  transition={{ duration: 0.3 }}
-                  className="flex items-center gap-2"
-                >
-                  <span className="h-1.5 w-1.5 rounded-full bg-primary" />
-                  {PRINCIPLES[active].label}
-                </motion.span>
-              </AnimatePresence>
-              <span className="tabular-nums">0{active + 1}</span>
-            </div>
-
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={active}
-                className="absolute inset-0 flex items-center justify-center pt-6 lg:pt-8"
-                initial={{ opacity: 0, y: 30, filter: "blur(8px)" }}
-                animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                exit={{ opacity: 0, y: -30, filter: "blur(8px)" }}
-                transition={{ duration: 0.5, ease: EASE }}
-              >
-                <Proof i={active} on />
-              </motion.div>
-            </AnimatePresence>
-          </SpotlightCard>
+            <h3 className="shrink-0 font-display text-[clamp(30px,9.2vw,40px)] font-semibold leading-none tracking-[-0.045em] lg:text-[clamp(38px,3.6vw,56px)]">{p.title}</h3>
+            <p className="mt-3.5 max-w-[46ch] text-[clamp(15px,4.3vw,17px)] font-medium leading-[1.42] tracking-[-0.01em] md:mt-0 lg:text-[clamp(16px,1.3vw,19px)]">{p.desc}</p>
+          </div>
         </div>
+        {pinned && !open && <button type="button" aria-label={`Show ${p.title}`} className="absolute inset-0 rounded-[44px] focus-visible:outline-4 focus-visible:-outline-offset-8 focus-visible:outline-black" />}
       </div>
-    </div>
-  );
-}
+    );
+  };
 
-export default function Principles() {
   return (
-    <PinnedPrinciples />
+    <div ref={track} style={{ ...GEIST, height: pinned ? "290svh" : undefined }} className={`relative ${pinned ? "" : "px-2"}`}>
+      <h2 className="sr-only">How we work</h2>
+      {pinned ? (
+        <div className="sticky top-0 h-[100svh] px-3.5 pb-3.5 pt-[92px]">
+          <div ref={row} className="relative h-full min-h-[440px]">
+            {POSTERS.map((p, i) => (
+              <div key={p.word}>{poster(i)}</div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className={still ? "space-y-3" : ""}>
+          {POSTERS.map((p, i) => (
+            <div key={p.word} className={`${still ? "" : "sticky"} ${i && !still ? "mt-[13svh]" : ""}`} style={{ top: TOP, height: `max(440px, calc(100svh - ${TOP + 56}px))` }}>
+              {poster(i)}
+            </div>
+          ))}
+          {/* Keeps the last poster in place for a moment */}
+          {!still && <div className="h-[22svh]" />}
+        </div>
+      )}
+    </div>
   );
 }

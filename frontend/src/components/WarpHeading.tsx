@@ -6,59 +6,7 @@
 // - The real text stays in the page for layout, search engines and screen readers.
 import { useEffect, useRef, useState } from "react";
 import { Mesh, Program, Renderer, Texture, Triangle } from "ogl";
-
-// ---- The tall capitals, drawn for Veltix, the same style as the founder card ----
-// Each letter: [width, shapes on a 653-high grid].
-// "p" shapes are filled outlines, "s" shapes are 56-wide strokes.
-const H = 653;
-const STEM = "M28 0V653";
-type Shape = { p?: string; s?: string };
-const GLYPHS: Record<string, [number, Shape[]]> = {
-  W: [245, [{ p: "0,0 57,0 76,455 103,0 142,0 169,455 188,0 245,0 207,653 146,653 122.5,235 99,653 38,653" }]],
-  E: [98, [{ p: "0,0 98,0 98,53 57,53 57,293 93,293 93,346 57,346 57,600 98,600 98,653 0,653" }]],
-  B: [148, [{ s: STEM }, { s: "M28 28H76Q120 28 120 74V258Q120 306 84 319" }, { s: "M28 319H84Q120 332 120 382V578Q120 625 76 625H28" }]],
-  S: [148, [{ s: "M120 205V80Q120 28 74 28Q28 28 28 80V196Q28 246 56 290L92 348Q120 394 120 446V573Q120 625 74 625Q28 625 28 573V446" }]],
-  I: [57, [{ p: "0,0 57,0 57,653 0,653" }]],
-  T: [135, [{ p: "0,0 135,0 135,53 96,53 96,653 39,653 39,53 0,53" }]],
-  P: [146, [{ s: STEM }, { s: "M28 28H74Q118 28 118 74V312Q118 360 74 360H28" }]],
-  R: [150, [{ s: STEM }, { s: "M28 28H76Q120 28 120 74V284Q120 332 80 340H28" }, { s: "M78 340Q121 348 121 400V653" }]],
-  O: [148, [{ s: "M74 28Q28 28 28 80V573Q28 625 74 625Q120 625 120 573V80Q120 28 74 28Z" }]],
-  D: [148, [{ s: "M28 28H74Q120 28 120 80V573Q120 625 74 625H28Z" }]],
-  U: [148, [{ s: "M28 0V573Q28 625 74 625Q120 625 120 573V0" }]],
-  C: [146, [{ s: "M118 222V80Q118 28 73 28Q28 28 28 80V573Q28 625 73 625Q118 625 118 573V430" }]],
-};
-// Space before a letter, where the usual 21 looks too wide.
-const KERN: Record<string, number> = { SI: 20, IT: 14, TE: 14, CT: 6, TS: 6, WE: 14 };
-
-function layout(word: string) {
-  let x = 0;
-  const letters = word.split("").map((c, i) => {
-    if (i) x += KERN[word[i - 1] + c] ?? 21;
-    const at = x;
-    x += GLYPHS[c][0];
-    return { c, at, mid: at + GLYPHS[c][0] / 2 };
-  });
-  return { letters, width: x };
-}
-
-
-function drawTall(ctx: CanvasRenderingContext2D, word: string, x: number, y: number, w: number, h: number) {
-  const plan = layout(word);
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(w / plan.width, h / H);
-  ctx.lineWidth = 56;
-  for (const { c, at } of plan.letters) {
-    ctx.save();
-    ctx.translate(at, 0);
-    for (const shape of GLYPHS[c][1]) {
-      if (shape.s) ctx.stroke(new Path2D(shape.s));
-      else ctx.fill(new Path2D(`M${shape.p}Z`));
-    }
-    ctx.restore();
-  }
-  ctx.restore();
-}
+import { GLYPHS, H, drawTall, layout } from "@/lib/tall";
 
 const vertex = `#version 300 es
 in vec2 position;

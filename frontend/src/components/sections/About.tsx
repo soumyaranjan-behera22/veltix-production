@@ -222,8 +222,8 @@ export default function About() {
     <section id="about" className="relative z-10 bg-background pb-24 md:pb-32">
       <Manifesto />
 
-      <div className="container mx-auto px-5 md:mt-24 md:px-12">
-        {/* Principles: pinned list + proof stage on desktop, cards on phones */}
+      {/* How we work: three posters, as wide as the page */}
+      <div className="mt-10 md:mt-24">
         <PrinciplesSection />
       </div>
     </section>
